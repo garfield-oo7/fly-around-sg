@@ -1,0 +1,28 @@
+import {letGo} from '../core/card';import {spend,spendAll} from '../core/join';
+import * as T from 'three';
+/* Whole centimetre steps keep batches mergeable. Each centimetre of step covers 327 m either side of the tile centre.
+   The mesh carries the step as its scale. Quads written as six corners share four. */
+export const MID=256;
+export interface Packed{mat:string;step:number;cast:boolean;recv:boolean;pos:Int16Array;nor:Int8Array;col:Uint8Array;idx:Uint16Array|Uint32Array;uv?:Uint16Array;fa?:Uint8Array;fb?:Uint16Array;gl?:Uint8Array;c:[number,number,number];r:number}
+const cl=(v:number,a:number,b:number)=>v<a?a:v>b?b:v;
+/** Uses the shapes up. */
+export function pack(list:T.BufferGeometry[],mat:string,cast=true,recv=true):Packed|null{let n=0,far=0;for(const g of list){const a=g.attributes.position.array;n+=g.attributes.position.count;for(let i=0;i<a.length;i+=3)far=Math.max(far,Math.abs(a[i]-MID),Math.abs(a[i+1]),Math.abs(a[i+2]-MID))}if(!n)return null;const STEP=(1+Math.floor(far/327))/100;const facade=!!list[0].attributes.fa;
+  const pos=new Int16Array(n*4),nor=new Int8Array(n*4),col=new Uint8Array(n*4),uv=facade?new Uint16Array(n*2):undefined,fa=facade?new Uint8Array(n*4):undefined,fb=facade?new Uint16Array(n*4):undefined,gl=facade?new Uint8Array(n*4):undefined,idx=new Uint32Array(n);let v=0,k=0;let x0=1e9,y0=1e9,z0=1e9,x1=-1e9,y1=-1e9,z1=-1e9;
+  for(const g of list){const A=g.attributes as any,P=A.position.array,Q=A.normal.array,C=A.color.array,cs=A.color.itemSize,U=A.uv?.array,F=A.fa?.array,B=A.fb?.array,G=A.gl?.array,m=A.position.count;if(g.index)throw new Error('pack wants plain triangles');
+    const put=(i:number)=>{const x=P[i*3],y=P[i*3+1],z=P[i*3+2];if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(z<z0)z0=z;if(z>z1)z1=z;const o=v*4;pos[o]=cl(Math.round((x-MID)/STEP),-32767,32767);pos[o+1]=cl(Math.round(y/STEP),-32767,32767);pos[o+2]=cl(Math.round((z-MID)/STEP),-32767,32767);nor[o]=Math.round(Q[i*3]*127);nor[o+1]=Math.round(Q[i*3+1]*127);nor[o+2]=Math.round(Q[i*3+2]*127);
+      col[o]=cl(C[i*cs]*255+.5,0,255);col[o+1]=cl(C[i*cs+1]*255+.5,0,255);col[o+2]=cl(C[i*cs+2]*255+.5,0,255);col[o+3]=255;
+      if(facade){uv![v*2]=cl(U[i*2]*100+.5,0,65535);uv![v*2+1]=cl(U[i*2+1]*100+.5,0,65535);{const st=Math.floor(F[i*4]+.02);fa![o]=st*8+Math.min(7,Math.round((F[i*4]-st)*20))}fa![o+1]=cl(F[i*4+1]*25+.5,0,255);fa![o+2]=cl(F[i*4+2]*12+.5,1,255);fa![o+3]=F[i*4+3]*255+.5;fb![o]=cl(B[i*4]*100+.5,0,65535);fb![o+1]=cl(B[i*4+1]*100+.5,0,65535);fb![o+2]=cl(B[i*4+2]*100+.5,0,65535);fb![o+3]=cl(B[i*4+3]*1000+.5,0,65535);gl![o]=cl(G[i*3]*255+.5,0,255);gl![o+1]=cl(G[i*3+1]*255+.5,0,255);gl![o+2]=cl(G[i*3+2]*255+.5,0,255);gl![o+3]=255}return v++};
+    const same=(a:number,b:number)=>P[a*3]===P[b*3]&&P[a*3+1]===P[b*3+1]&&P[a*3+2]===P[b*3+2]&&Q[a*3]===Q[b*3]&&Q[a*3+1]===Q[b*3+1]&&Q[a*3+2]===Q[b*3+2];
+    for(let i=0;i<m;){if(i+5<m&&same(i,i+3)&&same(i+2,i+4)){const a=put(i),b=put(i+1),c=put(i+2),d=put(i+5);idx[k++]=a;idx[k++]=b;idx[k++]=c;idx[k++]=a;idx[k++]=c;idx[k++]=d;i+=6}else{idx[k++]=put(i);idx[k++]=put(i+1);idx[k++]=put(i+2);i+=3}}spendAll(g)}
+  const cut=<A extends Int16Array|Int8Array|Uint8Array|Uint16Array>(a:A|undefined,s:number)=>{if(!a)return a;const c=a.slice(0,v*s) as A;spend(a);return c};
+  const ix=v<65536?Uint16Array.from(idx.subarray(0,k)):idx.slice(0,k);spend(idx);
+  return{mat,step:STEP,cast,recv,pos:cut(pos,4)!,nor:cut(nor,4)!,col:cut(col,4)!,idx:ix,uv:cut(uv,2),fa:cut(fa,4),fb:cut(fb,4),gl:cut(gl,4),c:[(x0+x1)/2,(y0+y1)/2,(z0+z1)/2],r:Math.hypot(x1-x0,y1-y0,z1-z0)/2}}
+/** Packs of one surface with the same step, made one after another, as the single pack they would have been. Uses them up, one kind of number at a time. */
+export function unite(l:Packed[]):Packed{if(l.length<2)return l[0];const{step}=l[0],from:number[]=[];let n=0,m=0;const lo=[1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9];for(const p of l){from.push(n);n+=p.pos.length/4;m+=p.idx.length;for(let i=0;i<p.pos.length;i+=4)for(let k=0;k<3;k++){const v=p.pos[i+k];if(v<lo[k])lo[k]=v;if(v>hi[k])hi[k]=v}}
+  const idx=n<65536?new Uint16Array(m):new Uint32Array(m);let o=0;l.forEach((p,q)=>{for(let i=0;i<p.idx.length;i++)idx[o++]=p.idx[i]+from[q];spend(p.idx)});
+  const all=<A extends Int16Array|Int8Array|Uint8Array|Uint16Array>(f:(p:Packed)=>A|undefined,s:number)=>{const a=f(l[0]);if(!a)return;const r=new (a.constructor as new(n:number)=>A)(n*s);l.forEach((p,q)=>{const b=f(p)!;r.set(b,from[q]*s);spend(b)});return r};
+  const at=(k:number)=>(lo[k]+hi[k])/2*step;return{...l[0],pos:all(p=>p.pos,4)!,nor:all(p=>p.nor,4)!,col:all(p=>p.col,4)!,idx,uv:all(p=>p.uv,2),fa:all(p=>p.fa,4),fb:all(p=>p.fb,4),gl:all(p=>p.gl,4),c:[at(0)+MID,at(1),at(2)+MID],r:Math.hypot(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])*step/2}}
+export const buffers=(p:Packed)=>[p.pos,p.nor,p.col,p.idx,p.uv,p.fa,p.fb,p.gl].filter(Boolean).map(a=>a!.buffer as ArrayBuffer);
+export function unpack(p:Packed,m:T.Material,ox:number,oz:number){const STEP=p.step,g=new T.BufferGeometry(),a=(k:string,d:any,s:number,n=false)=>{const b=new T.BufferAttribute(d,s,n);b.onUpload(function(this:any){this.array=null});g.setAttribute(k,b)};
+  a('position',p.pos,4);a('normal',p.nor,4,true);a('color',p.col,4,true);if(p.uv){a('uv',p.uv,2);a('fa',p.fa,4);a('fb',p.fb,4);a('gl',p.gl,4,true)}g.setIndex(new T.BufferAttribute(p.idx,1));
+  g.boundingSphere=new T.Sphere(new T.Vector3((p.c[0]-MID)/STEP,p.c[1]/STEP,(p.c[2]-MID)/STEP),p.r/STEP);letGo(g);const o=new T.Mesh(g,m);o.position.set(ox+MID,0,oz+MID);o.scale.setScalar(STEP);o.castShadow=p.cast;o.receiveShadow=p.recv;o.matrixAutoUpdate=false;o.updateMatrix();return o}

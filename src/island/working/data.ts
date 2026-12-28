@@ -1,0 +1,33 @@
+import type {Pt} from '../../core/types';
+/** `working.bin`, written by scripts/island/working.py. Positions are whole decimetres unless a route says otherwise, headings tenths of a degree. */
+export interface Data{v:1;date:string;
+  /** class, x, z, heading, length in % of the class, seed, 1 when alongside */ ships:[number,number,number,number,number,number,number][];
+  /** metres */ routes:Pt[][];
+  /** class, route, start in thousandths of the route, speed in dm/s, length %, seed */ movers:[number,number,number,number,number,number][];
+  /** 0 quay crane, 1 jetty crane, 2 dock gantry, 3 yard crane; x, z, heading of the boom, paint, boom up or span in metres */ cranes:[number,number,number,number,number,number][];
+  /** boxes long (6, 3 or 1), x, z, heading, most tiers, seed; always six wide */ stacks:[number,number,number,number,number,number][];
+  /** metres: x, z, height, 0 floodlight or 1 lattice */ masts:[number,number,number,number][];
+  /** 0 floating roof, 1 cone roof, 2 dome roof, 3 sphere, 4 silo, 5 concrete; x, z, radius, height */ tanks:[number,number,number,number,number][];
+  /** OpenStreetMap ways the tiles must not draw as buildings, because they stand here as tanks */ skip:number[];
+  /** x, z, height in metres, 1 for a flare, radius or 0 when unknown */ chimneys:[number,number,number,number,number][];
+  /** container yards cut at tile edges, metres: concrete, and no trees */ yards:number[][];
+  /** surveyed refinery structures: x, z, heading of the long side, width, length, height */ units:[number,number,number,number,number,number][];
+  /** x, z, heading, kind of process unit, where the survey has none */ plant:[number,number,number,number][];
+  /** pipe racks from end to end */ pipes:[number,number,number,number][];
+  /** metres: x, z, 0 port 1 starboard 2 cardinal 3 special 4 other */ buoys:[number,number,number][];
+  /** name, southern end, northern end, width in metres */ runways:[string,number,number,number,number,number][];
+  /** first point, then steps */ taxi:number[][];hold:[number,number][];
+  /** 0 wide body, 1 narrow body, 2 business jet, 3 transport, 4 helicopter, 5 fighter; x, z, heading, seed */ planes:[number,number,number,number,number][];
+  /** What was estimated because the map lacks it, and how many. */ est:Record<string,number>;
+  /** plots.py, TYPICAL ground round plant and tanks: centre x, z, heading of the long side and width, length (decimetres, tenths of a degree);
+      floor 0 grass 1 asphalt 2 concrete 3 soil, plus 4 for a bund with walls; then grass verge and plot road margins, metres (0 for none) */ plots?:[number,number,number,number,number,number,number,number][];
+  /** plots.py, TYPICAL: lorries at the sheds, x, z (decimetres), heading of the nose (tenths of a degree) */ lorries?:[number,number,number][];
+  /** ports.py: container rows as laid out, centre x, z, heading (dm, tenths of a degree) bays of 12.6 m, ten times the port plus the gantries' paint. The truck lane is to starboard. */ rows?:[number,number,number,number,number][];
+  /** ports.py: wharf edges, start x, z, heading with the water to starboard, length, port */ quays?:[number,number,number,number,number][];
+  /** single boxes left by the goods sheds: x, z, heading, tiers, seed */ boxes?:[number,number,number,number,number][];
+  /** things standing in the yards of works: x, z, heading, kind (lorries, trailers, boxes, steel, pallets, skips, cars, hull blocks), rows, columns */ goods?:[number,number,number,number,number,number][];
+  /** small plant between the surveyed structures: x, z, heading, kind (units.ts FILL) */ infill?:[number,number,number,number][];
+  /** floodlights along the airport's piers: x, z, x, z, ... in metres */ piers?:number[];/** tall masts on the aprons: x, z, heading of the light, height */ aprons?:number[];
+  /** ground of works that is green: rings in metres, the outer one first */ turf?:number[][][];
+  /** tile buildings that stand here as measured tanks */ gone?:string[];
+}

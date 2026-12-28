@@ -1,0 +1,70 @@
+.phone-ui{--dial:107px}
+.phone-ui.compact{--dial:94px}
+.phone-ui.small{--dial:72px}
+.phone-ui.wide{--dial:92px}
+.phone-ui.wide.compact{--dial:73px}
+.phone-ui .mini-map{position:absolute;pointer-events:auto;left:var(--edge);top:calc(var(--top,12px) + 56px);padding:0;width:var(--dial);height:var(--dial);border-radius:50%;box-shadow:0 3px 11px #07162147,0 0 0 1px #09182866;background:#1f424f;isolation:isolate}
+.phone-ui .mini-map canvas{display:block;border-radius:50%;width:100%;height:100%;pointer-events:none}
+.phone-ui .mini-map:after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1.5px #ffffffb5,inset 0 0 0 4px #14232e4d}
+.phone-ui .mini-map:active{filter:brightness(1.15)}
+.phone-ui .map-dir{font-weight:650;white-space:nowrap;font-size:10.5px;letter-spacing:.1px;position:absolute;left:50%;bottom:-8px;z-index:1;border:1px solid #ffffff66;border-radius:99px;background:#16242cf2;transform:translateX(-50%);padding:3px 7px;font-variant-numeric:tabular-nums;pointer-events:none}
+.phone-ui.small .map-dir,.phone-ui.wide.compact .map-dir{font-size:10px;padding:2px 5px;bottom:-9px}
+.phone-ui.wide .mini-map{top:var(--top,10px)}
+.phone-ui .atlas{isolation:isolate;position:absolute;inset:0;z-index:5;background:#17262e;display:flex;flex-direction:column;overflow:hidden;pointer-events:auto;touch-action:none;letter-spacing:0}
+.phone-ui .atlas .map-head{margin:0 var(--edge);padding:var(--top,12px) 0 11px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.phone-ui .map-head .selection{flex:1;max-width:271px}
+.phone-ui.small .map-head .selection button{padding:0 6px;font-size:12px;gap:4px}
+.phone-ui .map-head .map-x{background:#ffffff1c;border-radius:50%;width:44px;flex:none}
+.phone-ui .map-head .map-x svg{width:20px}
+.phone-ui .map-credit{font-size:10px;line-height:1.4;letter-spacing:.06px;text-align:center;color:#c0ccd1;padding:8px 8px max(18px,var(--foot))}
+.phone-ui .map-credit a{color:inherit;text-underline-offset:2px}
+.phone-ui .local-view{position:relative;flex:1;min-height:0;background:#174a65;overflow:hidden;margin:0 12px;border-radius:24px}
+.phone-ui .nearby{height:100%;width:100%;display:block;touch-action:none;cursor:grab;position:absolute;inset:0}
+.phone-ui .nearby:active{cursor:grabbing}
+.phone-ui .position,.phone-ui .map-actions{position:absolute;display:flex;border-radius:17px;padding:4px;background:#14232aed;box-shadow:inset 0 0 0 1px #ffffff40,0 1px 8px #07182631}
+.phone-ui .map-actions{top:12px;right:12px;flex-direction:column}
+.phone-ui .map-actions button,.phone-ui .position button{gap:4px;font-size:12px;font-weight:550;border-radius:14px}
+.phone-ui .map-actions button svg{width:19px;height:19px}
+.phone-ui .map-actions [data-act=north] svg{color:#ff9486;stroke-width:2.3}
+.phone-ui .map-actions [data-act=north]:after{content:"N";position:absolute;top:2px;right:4px;font-size:9px;color:white;font-weight:680}
+.phone-ui .map-actions button:disabled{opacity:.42;pointer-events:none}
+.phone-ui .map-actions button[aria-pressed=true],.phone-ui .map-actions .away{background:#ffffff21}
+.phone-ui .map-actions button:active{background-color:#ffffff30}
+.phone-ui .position{bottom:12px;left:12px;right:12px;gap:4px;justify-content:space-between;align-items:center;padding:8px 7px 8px 13px}
+.phone-ui .local-name{display:flex;flex-direction:column;gap:4px;min-width:0}
+.phone-ui .local-name b{font-size:15px;font-weight:610;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;max-width:100%}
+.phone-ui .local-name small{font-size:11px;color:#cfdee4;letter-spacing:-.2px}
+.phone-ui .position button{padding:0 9px;background:#ffffff18;flex:none}
+.phone-ui .position button svg{width:16px}
+.phone-ui .map-scale{pointer-events:none;font-size:10.5px;font-weight:650;position:absolute;left:14px;bottom:86px;background:#10252bd9;color:#fff;padding:4px 7px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:7px}
+.phone-ui .map-scale:after{content:"";width:var(--length);height:4px;border:solid #fffc;border-width:0 1.5px 1.5px}
+.phone-ui .island-view{display:grid;flex:1;min-height:0;grid-template-rows:minmax(125px,45%) minmax(0,1fr);gap:11px;padding:0 15px}
+.phone-ui .island-crop{position:relative;overflow:hidden;border-radius:19px;background:#165775}
+.phone-ui .island-crop canvas{display:block;position:absolute;width:100%;height:100%;inset:0}
+.phone-ui .island-scroll{min-height:0;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff33 transparent}
+.phone-ui .island-scroll .place-label{padding:4px 1px 10px;font-weight:650;font-size:16px;letter-spacing:-.25px}
+.phone-ui .island-scroll .goto{display:flex;padding:7px 9px 7px 7px;width:100%;gap:11px;border-radius:14px;justify-content:flex-start;align-items:center;font-size:13px;font-weight:590;text-align:left;margin-bottom:2px;touch-action:pan-y}
+.phone-ui .goto img{width:52px;height:40px;border-radius:9px;object-fit:cover;object-position:center}
+.phone-ui .goto svg{width:18px;height:18px;margin-left:auto}
+.phone-ui .goto[aria-current=location]{background:#ffffff14}.phone-ui .goto[aria-current=location] svg{color:#ff9486}
+.phone-ui.wide .atlas .map-head{padding:8px 0}
+.phone-ui.wide .map-credit{padding:5px 0 12px}
+.phone-ui.wide .island-view{grid-template-rows:1fr;grid-template-columns:1.1fr 1fr;padding:0 var(--edge);gap:18px}
+.phone-ui.wide .map-actions{flex-direction:row;top:8px;right:8px}
+.phone-ui.wide .position{bottom:8px;right:8px;left:auto;max-width:68%;gap:13px;padding:5px 6px 5px 12px}
+.phone-ui.wide .map-scale{bottom:10px}
+.phone-ui.wide .local-view{margin:0 var(--edge);border-radius:17px}
+.phone-ui .atlas .map-scale{line-height:1.16}
+.phone-ui .island-scroll button.goto.highlighted{background:#4c4540;box-shadow:inset 0 0 0 1.5px #ffda89}
+.phone-ui .island-scroll button.goto.highlighted svg{color:#ffda89}
+.phone-ui .island-crop canvas{cursor:pointer}
+.phone-ui .island-scroll{position:relative}
+.phone-ui .island-scroll .goto{min-height:56px}
+.phone-ui .atlas button{display:flex;align-items:center;justify-content:center;pointer-events:auto;position:relative;min-width:44px;min-height:44px}
+.phone-ui .map-head .selection{display:flex;align-items:center;border-radius:16px;background:#ffffff16;padding:3px;gap:3px;min-width:0}
+.phone-ui .map-head .selection button{gap:5px;white-space:nowrap;flex:1;font-size:13px;border-radius:13px;padding:0 9px;font-weight:590}
+.phone-ui .map-head .selection button svg{width:16px;height:16px}
+.phone-ui .map-head .selection button[aria-pressed=true]{background:#f3f3ef;color:#182325}
+.phone-ui .atlas button:hover{filter:brightness(1.1)}
+.phone-ui .atlas .island-scroll .goto{justify-content:flex-start}
+@media(prefers-reduced-motion:no-preference){.phone-ui .mini-map:active{transform:scale(.98)}}

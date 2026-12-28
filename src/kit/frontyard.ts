@@ -1,0 +1,85 @@
+import type {Building,Pt,FacadeSpec} from '../core/types';import type {World} from '../core/world';import type {Batcher} from '../core/batch';
+import {RoadGrid} from '../island/street';import {hash,mulberry} from '../core/geo';import {frame,Pen,type V} from '../island/pen';import * as T from 'three';import {FINE,type Site} from './estate';import {specFor} from './buildings';
+/* What stands between a landed house and its road. The survey draws the house and the kerb and nothing in between, but no house in Singapore
+   stands on an open lawn: a wall with piers and a gate runs along the plot, the forecourt is tiled, a car stands under the porch, pots line the
+   wall, and a concrete apron crosses the verge. Everything is measured from the real kerb and the real footpath, never over them. */
+const HOUSE=/^(landed-terrace|landed-semi|bungalow)$/,ROAD=/^(primary|secondary|tertiary|residential|unclassified|living_street|road)(_link)?$/;
+const WALL=new T.MeshStandardMaterial({vertexColors:true});WALL.name='yardwall';
+/** Most boundary walls are white or cream; one in five is grey, sand or a soft colour of its own. */
+const PAINT=[0xf0ede4,0xece3cf,0xe9e2d2,0xf3f1ec,0xe4dcc6,0xefe8d8,0xdfddd6,0xeadfc8,0xc3beb3,0xcfb79a,0xd3c6b8,0xb9c0b6];
+const TILES=[0x9a5f48,0xb7ab98,0x8d8a84,0x77706a,0xa58d74,0xa9a294],GATE=[0x1d1f20,0x1d1f20,0x3a2c22,0xb9b9b2,0x24382c,0x6a5230],CONC=0xaaa59a;
+export interface Yards{/** x, y, z, heading, seed of each car under a porch. */ cars:number[];/** Pot plants and bushes, as `Shrubs` reads them. */ shrubs:number[];/** Ground that is tiled, so nothing grows on it. */ paved:Pt[][]}
+export function frontYards(s:Site,b:Batcher,w:World,facades:Record<string,Partial<FacadeSpec>>,skip:Set<string>,planted:()=>ArrayLike<number>):Yards{const out:Yards={cars:[],shrubs:[],paved:[]},ox=s.raw.i*512,oz=s.raw.j*512;
+  const list=s.d.buildings.filter(q=>q.minH<1&&!q.partsOnly&&!q.part&&q.h>2.6&&q.h<16&&!skip.has(q.id)&&HOUSE.test(specFor(q as any,facades[q.id],ox,oz).type??''));if(!list.length)return out;const trees=planted();
+  const cars=new RoadGrid(s.d.roads,r=>ROAD.test(r.cls)&&!r.tunnel&&!r.bridge),pen=new Pen(),y=s.y,quiet=(x:number,z:number)=>x>1&&z>1&&x<511&&z<511;
+  // Kerbs as surveyed, by 8 m squares, and the side walls built so far: two neighbours share one.
+  const kerbs=new Map<number,[Pt,Pt][]>(),shared:[Pt,Pt][]=[];for(const l of s.raw.kerb??[])for(let i=2;i+1<l.length;i+=2){const a:Pt=[l[i-2]/10,l[i-1]/10],e:Pt=[l[i]/10,l[i+1]/10];for(let x=Math.floor(Math.min(a[0],e[0])/8);x<=Math.max(a[0],e[0])/8;x++)for(let z=Math.floor(Math.min(a[1],e[1])/8);z<=Math.max(a[1],e[1])/8;z++){const k=x*4096+z;(kerbs.get(k)??kerbs.set(k,[]).get(k)!).push([a,e])}}
+  /** How far from p along n the first kerb lies, up to `far`. */
+  const kerb=(p:Pt,n:Pt,far:number)=>{let D=far;const seen=new Set<number>();for(let d=0;d<=far;d+=2){const k=Math.floor((p[0]+n[0]*d)/8)*4096+Math.floor((p[1]+n[1]*d)/8);if(seen.has(k))continue;seen.add(k);for(const[a,e]of kerbs.get(k)??[]){const x=e[0]-a[0],z=e[1]-a[1],q=n[0]*z-n[1]*x;if(Math.abs(q)<1e-6)continue;const f=((a[0]-p[0])*z-(a[1]-p[1])*x)/q,g=((a[0]-p[0])*n[1]-(a[1]-p[1])*n[0])/q;if(f>0&&f<D&&g>=-.02&&g<=1.02)D=f}}return D<far?D:null};
+  for(const q of list)yard(q);pen.flush(b);return out;
+  function yard(q:Building){const P=q.poly,cw=ccw(P);let best:{d:number;a:Pt;t:Pt;n:Pt;L:number;h:number}|null=null;
+    // The front is the wall that looks straight at the nearest real street.
+    for(let i=0;i<P.length;i++){let a=P[i],e=P[(i+1)%P.length];const L=Math.hypot(e[0]-a[0],e[1]-a[1]);if(L<3.4)continue;let t:Pt=[(e[0]-a[0])/L,(e[1]-a[1])/L];const n:Pt=[t[1]*cw,-t[0]*cw],m:Pt=[(a[0]+e[0])/2,(a[1]+e[1])/2];if(!quiet(m[0],m[1])||s.clear.wall(m[0]+n[0]*1.4,m[1]+n[1]*1.4))continue;
+      const h=Math.atan2(n[0],-n[1]);if(t[0]*Math.cos(h)+t[1]*Math.sin(h)<0){a=e;t=[-t[0],-t[1]]}let d=0;for(d=1;d<19;d+=.5)if(s.clear.tar(m[0]+n[0]*d,m[1]+n[1]*d))break;if(d>=19)continue;const r=cars.near(m[0]+n[0]*(d+2),m[1]+n[1]*(d+2),9);if(!r||Math.abs(Math.sin(r.h-h))<.86)continue;
+      const k=d-Math.min(4,L*.35);if(!best||k<best.d)best={d:k,a,t,n,L,h}}
+    if(!best)return;const{a,t,n,h}=best,at=(u:number,v:number):Pt=>[a[0]+t[0]*u+n[0]*v,a[1]+t[1]*u+n[1]*v],V3=(u:number,v:number,k:number):V=>{const p=at(u,v);return[p[0],y(p[0],p[1])+k,p[1]]};
+    const r=mulberry(hash(q.id)^991),own=r(),spec=specFor(q as any,facades[q.id],ox,oz),row=spec.type==='landed-terrace';
+    let U0=0,U1=best.L,F=0,B=0;for(const p of P){const dx=p[0]-a[0],dz=p[1]-a[1],u=dx*t[0]+dz*t[1],v=dx*n[0]+dz*n[1];U0=Math.min(U0,u);U1=Math.max(U1,u);F=Math.max(F,v);B=Math.min(B,v)}
+    // Out from the house until the public footpath or the verge begins.
+    const reach=(u:number)=>{for(let v=F+.5;v<F+17;v+=.3){const p=at(u,v);if(s.clear.wall(p[0],p[1],.15))return null;if(s.clear.tar(p[0],p[1]))return v-1.75;const f=s.clear.way(p[0],p[1],true);if(f&&f.d<1.05)return v-.25}return null};
+    // Sideways to the middle of the gap between two houses.
+    const side=(u:number,k:number)=>{for(let g=.3;g<9;g+=.3)for(const v of[-2,-.6,1]){const p=at(u+k*g,v);if(s.clear.wall(p[0],p[1]))return g<.5?0:Math.max(0,g/2-.05);if(s.clear.tar(p[0],p[1]))return Math.max(0,g-1.75)}return 2.4};
+    const meet=(u:number)=>{for(const[p,e]of shared){const f=(q:Pt):Pt=>{const x=q[0]-a[0],z=q[1]-a[1];return[x*t[0]+z*t[1],x*n[0]+z*n[1]]},p0=f(p),p1=f(e);if(Math.abs(p0[0]-p1[0])<.3&&Math.abs(p1[0]-u)<.95&&p0[1]<F+1.2&&p1[1]>F+1.8)return p1}return null};
+    let ua=U0-side(U0-.05,-1),ub=U1+side(U1+.05,1);const ma=meet(ua),mb=meet(ub);if(ma)ua=ma[0];if(mb)ub=mb[0];let e0=reach(ua+.15),e1=reach(ub-.15);const em=reach((ua+ub)/2);if(e0===null){ua=U0;e0=reach(ua+.15)}if(e1===null){ub=U1;e1=reach(ub-.15)}if(e0===null||e1===null||em===null)return;
+    if(Math.abs(e0-e1)>.4*(ub-ua)||Math.abs(em-(e0+e1)/2)>.7)e0=e1=Math.min(e0,e1,em);const E=(u:number)=>e0!+(e1!-e0!)*(u-ua)/(ub-ua),W=ub-ua;if(Math.min(e0,e1)<F+.6||W<4)return;const roomy=Math.min(e0,e1)>F+1.5;
+    // Another house's wall may stand where the plot would run.
+    for(const[u,v]of[[ua+.2,.5],[ub-.2,.5],[ua+.2,.95],[ub-.2,.95],[(ua+ub)/2,.95]])if(s.clear.wall(...at(u,F+(E(u)-F)*v),.1))return;
+    const quarter=s.quarter(...at(0,0)),gw=Math.min(3.5,W*.52),left=(row?(quarter+hash(q.id))%5>1:own<.5),ug=left?ua+.42+gw/2:ub-.42-gw/2,style=(row&&own<.6?quarter%7:hash(q.id+'w')%7),wallC=mix(PAINT[hash(q.id+'p')%PAINT.length],spec.wall,.05+.2*r()),gateC=GATE[hash(q.id+'g')%GATE.length],Y=(u:number,v:number)=>y(...at(u,v));
+    const run=(u0:number,v0:number,u1:number,v1:number,H:number,th:number)=>{const l=Math.hypot(u1-u0,v1-v0),k=Math.max(1,Math.round(l/5));for(let i=0;i<k;i++){const f=i/k,g=(i+1)/k;pen.beam(V3(u0+(u1-u0)*f,v0+(v1-v0)*f,H),V3(u0+(u1-u0)*g,v0+(v1-v0)*g,H),th,H+.45)}};
+    // A painted wall: each face in two bands, so rain can run from the head and damp climb from the foot.
+    const paint=(u0:number,v0:number,u1:number,v1:number,H:number,th:number)=>{const l=Math.hypot(u1-u0,v1-v0);if(l<.05)return;const k=Math.max(1,Math.round(l/5)),fu=-(v1-v0)/l*th/2,fv=(u1-u0)/l*th/2,m=Math.min(.45,H*.45);pen.use(WALL,wallC);
+      for(let i=0;i<k;i++){const a=i/k,b=(i+1)/k,ua=u0+(u1-u0)*a,va=v0+(v1-v0)*a,ub=u0+(u1-u0)*b,vb=v0+(v1-v0)*b;for(const s of[1,-1]){const p=(e:boolean,t:number)=>V3((e?ub:ua)+fu*s,(e?vb:va)+fv*s,t),A=s>0,g=(lo:number,hi:number,x:number,y:number)=>pen.lean(p(A,lo),p(!A,lo),p(!A,hi),p(A,hi),x,y);g(-.45,0,0,.001);g(0,m,.001,m);g(m,H,m-H,-.001)}
+        pen.flat(V3(ua+fu,va+fv,H),V3(ub+fu,vb+fv,H),V3(ub-fu,vb-fv,H),V3(ua-fu,va-fv,H))}
+      for(const[e,s]of[[false,-1],[true,1]] as const){const u=e?u1:u0,v=e?v1:v0,P=(q:number,t:number)=>V3(u+fu*q*s,v+fv*q*s,t);pen.lean(P(-1,-.45),P(1,-.45),P(1,H),P(-1,H),.3,-.3)}};
+    const fence=(u0:number,u1:number)=>{if(u1-u0<.35)return;const H=style<2?1.42:style<4?.72:style<5?1.75:.62;if(style===4){pen.use('stone',mix(wallC,0x8a7d6c,.6));run(u0,E(u0),u1,E(u1),H,.14)}else paint(u0,E(u0),u1,E(u1),H,.14);pen.use('plaster',mix(wallC,0xffffff,.25));run2(u0,u1,H);
+      if(style>1&&style<4)rail(u0,u1,H+.07,1.62,style===3);else if(style>4&&roomy)for(let u=u0+.4;u<u1-.2;u+=.8)bush(u,E(u)-.5,.62+.2*r());w.addWall(at(u0,E(u0)),at(u1,E(u1)),Y((u0+u1)/2,E(u0))-1,Y((u0+u1)/2,E(u0))+1.7)};
+    const run2=(u0:number,u1:number,H:number)=>{pen.beam(V3(u0,E(u0),H+.07),V3(u1,E(u1),H+.07),.24,.08)};
+    // Bars are flat strips that only show close by; the rails above and below them are there from further off.
+    const rail=(u0:number,u1:number,h0:number,h1:number,slats:boolean)=>{pen.use('metal',gateC);pen.beam(V3(u0,E(u0),h1),V3(u1,E(u1),h1),.045,.05);pen.beam(V3(u0,E(u0),h0+.08),V3(u1,E(u1),h0+.08),.035,.04);pen.use(FINE,gateC,false);const q=(u:number,k:number,v=0):V=>{const p=V3(u,E(u)+v,k);return p};
+      if(slats)for(let k=h0+.14;k<h1-.08;k+=.115)pen.quad(q(u0,k),q(u1,k),q(u1,k+.075),q(u0,k+.075));else{const c=Math.max(2,Math.round((u1-u0)/.12));for(let i=1;i<c;i++){const u=u0+(u1-u0)*i/c;pen.quad(q(u-.011,h0+.06),q(u+.011,h0+.06),q(u+.011,h1-.02),q(u-.011,h1-.02))}}};
+    const bush=(u:number,v:number,k:number)=>{const p=at(u,v),Y=y(...p);if(!quiet(...p))return;pen.use('fabric',own<.3?0x3c5226:0x2d431e,false);pen.bar([p[0],Y-.05,p[1]],[p[0]+.03,Y+k*.8,p[1]],k*.42,k*.12,5,true);out.shrubs.push(p[0],Y-.03,p[1],k,r()<.24?1:0,r())};
+    const pot=(u:number,v:number,k:number)=>{const p=at(u,v),Y=y(...p)+.03;pen.use('plaster',[0x8e5238,0x3a3d3c,0xb9b2a4,0x7a4632][r()*4|0],false);pen.bar([p[0],Y,p[1]],[p[0],Y+.34*k,p[1]],.13*k,.19*k,7);pen.use('fabric',0x2c4620,false);pen.bar([p[0],Y+.3*k,p[1]],[p[0]+.05,Y+(.75+.3*r())*k,p[1]],.2*k,.05,5,true);out.shrubs.push(p[0],Y+.3*k,p[1],.42*k,r()<.35?1:0,r())};
+    // The forecourt: the whole of a narrow plot, or the drive of a wide one, in slabs that follow the ground.
+    const pave=(u0:number,u1:number,v0:number,v1:(u:number)=>number,c:number,up:number,m:'tile'|'concrete')=>{const nu=Math.max(1,Math.round((u1-u0)/2.4)),nv=Math.max(1,Math.round((v1((u0+u1)/2)-v0)/2.4)),p=(i:number,j:number):V=>{const u=u0+(u1-u0)*i/nu;return V3(u,v0+(v1(u)-v0)*j/nv,up)};pen.use(m,c,false);for(let i=0;i<nu;i++)for(let j=0;j<nv;j++){pen.tint(mix(c,0x55524c,.10*r()));pen.flat(p(i,j),p(i+1,j),p(i+1,j+1),p(i,j+1))}out.paved.push([at(u0-.3,v0),at(u1+.3,v0),at(u1+.3,v1(u1)+.2),at(u0-.3,v1(u0)+.2)])};
+    const full=W<10.5,p0=full?ua+.08:Math.max(ua,ug-gw/2-.4),p1=full?ub-.08:Math.min(ub,ug+gw/2+.4),floor=TILES[hash(q.id+'f')%TILES.length];pave(p0,p1,-.05,E,floor,.05,'tile');if(!full){pave(ua+.1,p0,-.05,()=>Math.max(1.1,F+.9),CONC,.045,'concrete');pave(p1,ub-.1,-.05,()=>Math.max(1.1,F+.9),CONC,.045,'concrete')}
+    // The apron over the verge, and the ramp of concrete that lets a car up the kerb.
+    const edge=(u:number)=>{const d=kerb(at(u,E(u)),n,5.5);if(d!==null)return E(u)+d-.1;let v=E(u);while(v<E(u)+4.5&&!s.clear.tar(...at(u,v)))v+=.2;return v-.5},g2=ug-gw/2-.25,g3=ug+gw/2+.25,k2=edge(g2),k3=edge(g3);
+    if(k2>E(g2)+.15&&k3>E(g3)+.15&&Math.abs(k2-k3)<2.4){const to=(u:number)=>k2+(k3-k2)*(u-g2)/(g3-g2);pave(g2,g3,E(ug),to,CONC,.07,'concrete');pen.tint(mix(CONC,0x6d6a63,.35));pen.flat(V3(g2,k2-.05,.135),V3(g3,k3-.05,.135),V3(g3+.12,k3+.62,.035),V3(g2-.12,k2+.62,.035))}
+    // Walls to either side, shared with the neighbours, then the front.
+    // They run back past the house as far as the ground is its own.
+    const back=(u:number)=>{let v=-.5;for(;v>B-2.6;v-=.5){const p=at(u,v);if(!quiet(...p)||s.clear.wall(p[0],p[1],.05)||s.clear.tar(p[0],p[1]))break;const f=s.clear.way(p[0],p[1],true);if(f&&f.d<1.05)break}return Math.min(0,v+.5)};pen.use('plaster',wallC);const sideH=1.35+.5*((quarter>>3)%2);for(const[u,k,got]of[[ua,ma?0:.05,ma],[ub,mb?0:-.05,mb]] as [number,number,Pt|null][]){if(got&&got[1]>E(u)-.5)continue;shared.push([at(u+k,0),at(u+k,E(u))]);paint(u+k,ua===U0&&u===ua||ub===U1&&u===ub?.02:back(u),u+k,E(u),sideH,.1);const v=back(u);w.addWall(at(u,v),at(u,E(u)),Y(u,1)-1,Y(u,1)+1.8)}
+    fence(ua+.05,ug-gw/2-.32);fence(ug+gw/2+.32,ub-.05);
+    const pier=(u:number)=>{const p=at(u,E(u)),H=style<2?1.72:style===4?2.0:1.85;pen.use(style===4?'stone':'plaster',style===4?mix(wallC,0x8a7d6c,.6):mix(wallC,0xffffff,.1));pen.box(p[0],y(...p)-.2,p[1],.34,H+.2,.34,h);pen.tint(mix(wallC,0xffffff,.35));pen.box(p[0],y(...p)+H,p[1],.44,.07,.44,h);return[p[0],y(...p)+H,p[1]] as V};
+    const g0=pier(ug-gw/2-.17),g1=pier(ug+gw/2+.17),lp=own<.5?g0:g1;if(own<.62){pen.use('metal',0x1c1d1e);pen.box(lp[0],lp[1]+.07,lp[2],.1,.05,.1,h);pen.box(lp[0],lp[1]+.3,lp[2],.19,.035,.19,h);pen.box(lp[0],lp[1]+.335,lp[2],.08,.04,.08,h);pen.use('emissive',0xffe2b0,false);pen.box(lp[0],lp[1]+.12,lp[2],.13,.18,.13,h)}{const k=own<.5?ug+gw/2+.17:ug-gw/2-.17,p=at(k,E(k)+.24);pen.use('metal',[0x8c2f28,0x9da2a2,0x2f4a3a,0x5a5e60][q.id.length+(own*97|0)&3]);pen.box(p[0],y(...p)+.98,p[1],.24,.3,.12,h)}
+    if(own<.86){rail(ug-gw/2,ug+gw/2,.06,own<.4?1.5:1.72,style===3||style===4);pen.use('metal',gateC);for(const u of[ug-gw/2+.03,ug,ug+gw/2-.03]){const p=at(u,E(u));pen.box(p[0],y(...p)+.06,p[1],.055,own<.4?1.44:1.66,.045,h)}w.addWall(at(ug-gw/2,E(ug)),at(ug+gw/2,E(ug)),Y(ug,E(ug))-1,Y(ug,E(ug))+1.6)}
+    // The car porch: a flat slab with a deep edge, a lean-to of tiles, or a sheet on a light frame.
+    const depth=Math.min(E(ug)-.45,5.8),pu0=Math.max(row?ua+.12:ua+.2,ug-gw/2-.45),pu1=Math.min(row?ub-.12:ub-.2,ug+gw/2+.45),kind=own<.5?0:own<.76?1:2,base=Y(ug,0),top=base+2.72;
+    if(depth>2.3&&(own*31)%1<.86){const a0=V3(pu0,-.05,0),b0=V3(pu1,-.05,0),a1=V3(pu0,depth,0),b1=V3(pu1,depth,0),L=(p:V,k:number):V=>[p[0],k,p[2]];
+      if(kind===0){const c=mix(spec.wall,0xffffff,.12);pen.use('plaster',c);slab([L(a0,top),L(b0,top),L(b1,top),L(a1,top)],.34)}
+      else if(kind===1){pen.use('tile',spec.roof?.kind==='tile'?spec.roof.colour:0x9a5842);const hi=top+.85,lo=top-.02;slab([L(a0,hi),L(b0,hi),L(b1,lo),L(a1,lo)],.12);pen.use('timber',0x6b5a48);const c0=L(a1,lo-.1),c1=L(b1,lo-.1);pen.beam(c0,c1,.12,.18)}
+      else{pen.use('metal',0x9fa7a6);slab([L(a0,top+.25),L(b0,top+.25),L(b1,top),L(a1,top)],.05);pen.tint(gateC);for(const f of[0,.5,1])pen.beam(L(V3(pu0+(pu1-pu0)*f,0,0),top+.2),L(V3(pu0+(pu1-pu0)*f,depth,0),top-.05),.06,.1)}
+      for(const u of[pu0+.18,pu1-.18]){const p=at(u,depth-.2),g=y(...p);kind===2?(pen.use('metal',gateC),pen.box(p[0],g-.1,p[1],.09,top-g+.05,.09,h)):(pen.use('plaster',mix(spec.wall,0xffffff,.1)),pen.box(p[0],g-.2,p[1],.28,top-.3-g+.25,.28,h));w.addPost(p[0],p[1],.2,g-1,g+3)}}
+    // Somebody is home in half of them.
+    const tree=(u:number,v:number)=>{const p=at(u,v);for(let i=0;i<trees.length;i+=6)if(Math.hypot(trees[i]-p[0],trees[i+1]-p[1])<1.7)return true;return false},room=E(ug)-F*(row?0:1)-.4;
+    if(room>4.75&&(own*57)%1<.56&&!tree(ug,E(ug)-2.7)){const v=E(ug)-.45-2.3-(room-4.75)*.4,p=at(ug+.1*(r()-.5),v),inn=r()<.7;out.cars.push(p[0],y(...p)+.05,p[1],h+(inn?Math.PI:0),Math.min(.985,r()))}
+    // Pots along the wall and by the door, bushes on the grass of a wide plot, and the bin put out on the verge.
+    const ps=left?1:-1,n0=1+(r()*4|0);for(let i=0;i<n0;i++){const u=(left?ub-.45:ua+.45)-ps*i*(.55+.2*r());if((u-ug)*ps<gw/2+.3||u<ua+.3||u>ub-.3)break;pot(u,r()<.55||!roomy?E(u)-.32:F+.4,.8+.5*r())}
+    if(!full&&roomy)for(let i=0;i<4;i++){const u=ua+.8+(W-1.6)*r();if(Math.abs(u-ug)<gw/2+1)continue;bush(u,E(u)-.75-.5*r(),.7+.5*r())}
+    if(r()<.3){const u=ug+(gw/2+.75)*(left?1:-1),p=at(u,E(u)+.5),Y=y(...p);if(u>ua&&u<ub&&s.clear.free(p[0],p[1],.3,undefined,.1)){bin(p[0],Y+.05,p[1],h+(r()-.5)*.3)}}}
+  /** The green 120 litre bin every landed house has: narrower at the foot, a lid that hangs over, a handle and two wheels behind. */
+  function bin(x:number,Y:number,z:number,h:number){const f=frame(x,Y,z,h),R4=(w:number,d0:number,d1:number,k:number):V[]=>[f(-w,k,d0),f(w,k,d0),f(w,k,d1),f(-w,k,d1)],lo=R4(.19,-.2,.2,.04),hi=R4(.24,-.25,.27,.86);pen.use('plastic',0x2b5539);for(let i=0;i<4;i++){const j=(i+1)%4;pen.quad(lo[j],lo[i],hi[i],hi[j])}
+    const a=R4(.255,-.28,.29,.86),b=R4(.255,-.28,.29,.89),c=R4(.2,-.24,.22,.945);pen.tint(0x24482f);for(let i=0;i<4;i++){const j=(i+1)%4;pen.quad(a[j],a[i],b[i],b[j]);pen.quad(b[j],b[i],c[i],c[j])}pen.flat(c[0],c[1],c[2],c[3]);pen.bar(f(-.2,.88,-.33),f(.2,.88,-.33),.016,.016,5);pen.use('plastic',0x17181a);for(const e of[-.2,.2])pen.bar(f(e-.025,.1,-.22),f(e+.025,.1,-.22),.1,.1,10,true)}
+  /** A sheet with thickness `k`, corners round it as seen from above. */
+  function slab(c:V[],k:number){const d=c.map((p):V=>[p[0],p[1]-k,p[2]]);pen.flat(c[0],c[1],c[2],c[3]);const n=(c[1][0]-c[0][0])*(c[2][2]-c[1][2])-(c[1][2]-c[0][2])*(c[2][0]-c[1][0])>0;const under=n?[d[0],d[1],d[2],d[3]]:[d[3],d[2],d[1],d[0]];pen.quad(under[0],under[1],under[2],under[3]);for(let i=0;i<4;i++){const j=(i+1)%4;n?pen.quad(d[j],d[i],c[i],c[j]):pen.quad(d[i],d[j],c[j],c[i])}}}
+const mix=(a:number,b:number,t:number)=>{const c=(s:number)=>Math.round((a>>s&255)*(1-t)+(b>>s&255)*t)<<s;return c(16)|c(8)|c(0)};
+const ccw=(p:Pt[])=>{let s=0;for(let i=0,j=p.length-1;i<p.length;j=i++)s+=p[j][0]*p[i][1]-p[i][0]*p[j][1];return s>0?1:-1};

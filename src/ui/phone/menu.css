@@ -1,0 +1,172 @@
+.phone-ui .menu-veil{display:flex;align-items:flex-end;justify-content:center;z-index:3;isolation:isolate;position:absolute;inset:0}
+.phone-ui .menu-veil .menu-scrim{position:absolute;inset:0;background:#08121f3d;pointer-events:auto;touch-action:none}
+.phone-ui .panel{pointer-events:auto;position:relative;display:flex;flex-direction:column;background:rgba(17,26,33,.94);-webkit-backdrop-filter:blur(24px) saturate(1.4);backdrop-filter:blur(24px) saturate(1.4);border:1px solid #ffffff3f;height:min(80%,640px);width:100%;border-radius:30px 30px 0 0;box-shadow:0 -10px 40px #0002;color:white;overflow:hidden;padding:7px 0 max(env(safe-area-inset-bottom),calc(var(--foot) - 4px));max-height:calc(100% - env(safe-area-inset-top))}
+.phone-ui .panel:before{content:"";background:#ffffff52;width:38px;height:4px;border-radius:4px;position:absolute;top:8px;left:50%;transform:translateX(-50%)}
+.phone-ui .menuhead,.phone-ui .tabs,.phone-ui .scroller{padding-inline:17px}
+.phone-ui .menuhead{display:flex;align-items:center;justify-content:space-between;min-height:66px;flex:none;gap:8px}
+.phone-ui .menuhead strong{display:block;font-weight:660;line-height:1.1;letter-spacing:-.8px;font-size:23px}
+.phone-ui .menuhead .tagline{gap:5px;font-size:11.5px;color:#c5cdd3;letter-spacing:0;margin-top:5px;display:flex;align-items:center;white-space:nowrap}
+.phone-ui .menuhead .tagline i{width:4px;height:4px;display:block;background:#ff8074;border-radius:100%;flex:none}
+.phone-ui .menuhead .tagline .name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:176px;min-width:0}
+.phone-ui .panel .close{border-radius:24px;background:#fff1;box-shadow:inset 0 0 0 1px #fff2;flex:none;width:44px;height:44px}
+.phone-ui .tabs button{padding:5px 0;flex-direction:column;gap:4px;min-height:54px;position:relative;color:#d4dce1;background:#ffffff0d;border-radius:0;font-weight:580;flex:1 1 0;min-width:0;letter-spacing:-.15px;font-size:11.7px}
+.phone-ui .tabs button:first-child{border-radius:16px 0 0 16px}
+.phone-ui .tabs button:last-child{border-radius:0 16px 16px 0}
+.phone-ui .tabs button[aria-selected=true]{color:white;border-radius:16px;box-shadow:inset 0 0 0 1px #ffffff26;background:#ffffff20;font-weight:660}
+.phone-ui .tabs button[aria-selected=true] svg{color:#ff9388;stroke-width:2}
+.phone-ui .tabs button:active{background:#ffffff29}
+.phone-ui .scroller{position:relative;flex:1;overflow:auto;min-height:0;overscroll-behavior:contain;touch-action:pan-y;padding-bottom:3px;-webkit-overflow-scrolling:touch;pointer-events:auto;scroll-padding:5px;scrollbar-width:none;overflow-x:hidden}
+.phone-ui .panel .scroller *{touch-action:pan-y}
+.phone-ui .photo-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;height:100%;grid-template-rows:repeat(3,minmax(74px,1fr))}
+.phone-ui .sceneoption{border-radius:15px;align-items:flex-end;justify-content:flex-start;overflow:hidden;isolation:isolate;position:relative;width:100%;min-width:0;text-align:left;background-size:cover;background-position:center;background-color:#364047;box-shadow:inset 0 0 0 1px #fff2;padding:10px;line-height:1.1;font-weight:590;letter-spacing:-.2px;text-shadow:0 1px 4px #06101bd6;overflow-wrap:normal;height:100%;font-size:13.5px}
+.phone-ui .sceneoption:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#0612220d 15%,#08121c3a 38%,#04121eeb)}
+.phone-ui .sceneoption:active:before{background:#101d2866}
+.phone-ui .sceneoption[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px #ff8378}
+.phone-ui .sceneoption .mark{position:absolute;display:grid;place-items:center;top:7px;right:7px;border-radius:50%;width:20px;height:20px;background:#cf392f}
+.phone-ui .sceneoption .mark .g{width:13px;height:13px;stroke-width:3px}
+.phone-ui .sceneoption small{display:block;font-size:11px;opacity:.85;font-weight:500;font-variant-numeric:tabular-nums;letter-spacing:.07px;margin-top:3px}
+.phone-ui .sceneoption.live{background:linear-gradient(130deg,#384855,#1f303c)}
+.phone-ui .sceneoption.live .here{display:block;position:absolute;left:10px;top:10px}
+.phone-ui .sceneoption.live .here .g{color:#94e8c9}
+.phone-ui .guide-line,.phone-ui .linkinfo{display:flex;align-items:center;gap:10px;font-size:13px;min-height:55px;border-bottom:1px solid #ffffff1b;line-height:1.35;padding:8px 1px}
+.phone-ui .guide-line b,.phone-ui .linkinfo b{font-weight:600;display:block;letter-spacing:-.11px;font-size:14px}
+.phone-ui .guide-line small,.phone-ui .linkinfo small{display:block;color:#c9d1d7;font-size:12px;margin-top:2px;line-height:1.34}
+.phone-ui .guide-line .g{color:#e5e9ed;width:20px}
+.phone-ui .guide-line kbd{margin-left:auto;flex:none;box-shadow:inset 0 0 0 1px #ffffff30;padding:4px 6px;border-radius:7px;color:#e0e7ec;background:#ffffff0a;white-space:nowrap;font:520 11px system-ui,sans-serif}
+.phone-ui .scroller h3{font-size:12.5px;color:#eee;font-weight:610;letter-spacing:.02em;margin:16px 0 5px}
+.phone-ui .scroller .maptext,.phone-ui .scroller .explain{font-size:12px;color:#bac5ca;line-height:1.48;margin:8px 0 10px;text-wrap:pretty}
+.phone-ui .shareframe{display:block;width:100%;aspect-ratio:1.85;object-fit:cover;object-position:50% 36%;border-radius:17px;background:#293944}
+.phone-ui .linkinfo{border:0;margin:4px 0}
+.phone-ui .url{border:1px solid #fff3;background:#0002;color:#ddd;min-height:44px;font-size:16px;width:100%;border-radius:13px;padding:9px 12px;user-select:text;-webkit-user-select:text}
+.phone-ui .scroller .copy{font-size:15px;gap:8px;background:white;color:#1d242a;font-weight:650;margin-top:10px;border-radius:14px;width:100%;min-height:48px}
+.phone-ui .copy svg{width:18px;height:18px}
+.phone-ui .copyreport{font-size:13px;color:#c3f5dd;margin-top:8px}
+.phone-ui.compact .menuhead,.phone-ui.compact .tabs,.phone-ui.compact .scroller{padding-inline:12px}
+.phone-ui.compact .panel{height:84%}
+.phone-ui.compact .sceneoption{padding:8px}
+.phone-ui.small .menuhead{min-height:57px;gap:4px}
+.phone-ui.small .menuhead strong{font-size:21px}
+.phone-ui.small .sceneoption{padding:7px;letter-spacing:-.1px;font-size:12px}
+.phone-ui.small .sceneoption small{font-size:10px}
+.phone-ui.small .photo-grid{gap:6px}
+.phone-ui.small .menuhead .tagline .name{max-width:145px}
+.phone-ui.wide .menu-veil{justify-content:end}
+.phone-ui.wide .panel{border-radius:26px 0 0 26px;width:min(75%,502px);height:100%;padding:max(5px,env(safe-area-inset-top)) max(env(safe-area-inset-right),calc(var(--edge) - 10px)) max(10px,env(safe-area-inset-bottom)) 0;max-height:none}
+.phone-ui.wide .panel:before{display:none}
+.phone-ui.wide .menuhead strong{font-size:20px}
+.phone-ui.wide .menuhead{min-height:47px}
+.phone-ui.wide .menuhead .tagline{display:none}
+.phone-ui.wide .tabs button{min-height:44px;flex-direction:row;gap:5px}
+.phone-ui.wide .tabs button svg{width:17px;height:17px}
+.phone-ui.wide .sceneoption small{display:inline-block;margin-left:5px}
+.phone-ui.wide .sceneoption.live .here{top:7px}
+.phone-ui.wide .scroller{padding-bottom:15px}
+.phone-ui .panel .close .g{width:19px;height:19px}
+.phone-ui .scroller .sceneoption[aria-pressed=true]:after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 0 2.5px #ff8074;border-radius:inherit;pointer-events:none}
+.phone-ui.small:not(.wide) .panel{height:92%}
+.phone-ui.small .panel .tabs button{font-size:11px;min-height:47px}
+.phone-ui.small .panel .tabs button svg{height:18px}
+.phone-ui:not(.wide) .scroller .sceneoption.live{background:linear-gradient(155deg,#52626c,#23323f)}
+.phone-ui .flight-setting{border-bottom:1px solid #ffffff25;padding:3px 0 13px;font-size:13px;line-height:1.44}
+.phone-ui .flight-setting h3{font-size:17px;margin:0 0 11px;color:white;font-weight:630}
+.phone-ui .flight-setting p{color:#ecf0f3;margin:11px 1px 0}
+.phone-ui .flight-setting p.delta{font-size:12px;color:#ffd59f;margin-top:5px;font-variant-numeric:tabular-nums}
+.phone-ui .flight-setting .tool-split{display:flex;gap:9px;margin-top:12px}
+.phone-ui .tool-split button{background:#ffffff0f;color:white;gap:6px;font-size:12.5px;font-weight:550;flex:1;border-radius:13px}
+.phone-ui .tool-split button svg{width:16px;height:16px}
+.phone-ui.wide .scroller[data-tab=share]{display:grid;gap:6px 12px;align-content:start;grid-template-columns:minmax(77px,33%) minmax(0,1fr)}
+.phone-ui.wide .scroller[data-tab=share] .shareframe{grid-column:1;grid-row:1/4;align-self:stretch;min-height:0;height:100%;aspect-ratio:auto;width:100%;object-position:50% 50%;border-radius:14px;contain:size}
+.phone-ui.wide [data-tab=share] .linkinfo{min-height:35px;padding:0;margin:0;gap:7px}
+.phone-ui.wide [data-tab=share] .linkinfo svg{display:none}
+.phone-ui.wide [data-tab=share] .linkinfo small{margin:0;font-size:11.5px;line-height:1.25}
+.phone-ui.wide [data-tab=share] .linkinfo b{font-size:13.5px;line-height:1.26}
+.phone-ui.wide [data-tab=share] .copy{min-height:44px;margin:0;font-size:14px}
+.phone-ui.wide [data-tab=share] input{min-width:0;max-width:100%;padding:5px 9px}
+.phone-ui.wide [data-tab=share] .copyreport,.phone-ui.wide [data-tab=share] .explain{grid-column:1/3;margin:0 0 8px}
+.phone-ui.wide [data-tab=share] .copyreport:empty{display:none}
+.phone-ui.small [data-tab=share] .shareframe{aspect-ratio:3.3}
+.phone-ui.small [data-tab=share] .linkinfo{min-height:44px;margin:3px 0}
+.phone-ui.small .scroller[data-tab=share] .copy{margin-top:6px}
+.phone-ui .scroller[data-tab=share] .copy{position:sticky;bottom:0;z-index:1;box-shadow:0 1px 4px #11233333}
+.phone-ui .panel .scroller .guide-line{min-height:59px}
+.phone-ui .panel .scroller .guide-line small{font-size:12.5px}
+.phone-ui .scroller::-webkit-scrollbar{display:none}
+.phone-ui:not(.small) .scroller .sceneoption{line-height:1.14}
+.phone-ui .panel .scroller .copyreport{font-weight:580}
+.phone-ui .panel .guide-line>div{min-width:0}
+.phone-ui.wide .scroller:is([data-tab=places],[data-tab=time]){padding-bottom:0}
+.phone-ui.wide .scroller .photo-grid{grid-template-rows:repeat(3,minmax(44px,1fr));gap:6px}
+.phone-ui.wide .scroller .photo-grid .sceneoption{min-height:44px;font-size:12px;border-radius:12px;padding:5px 7px;line-height:1.1}
+.phone-ui.wide .scroller .sceneoption small{font-size:11px;font-weight:520;line-height:1.07}
+.phone-ui.wide .scroller .sceneoption:before{background:linear-gradient(180deg,#0c1d2321,#08152544 26%,#030d19d9)}
+.phone-ui.wide .scroller .sceneoption .mark{top:4px;right:4px;width:17px;height:17px}
+.phone-ui.wide .scroller .sceneoption .mark .g{width:12px;height:12px}
+.phone-ui.wide .scroller .sceneoption.live .here{top:5px;left:8px}
+.phone-ui.wide .scroller .sceneoption.live .here .g{width:15px;height:15px}
+.phone-ui.wide.short .panel{padding-top:max(2px,env(safe-area-inset-top))}
+.phone-ui.wide.short .menuhead{min-height:44px}
+.phone-ui.wide.short .scroller .photo-grid{gap:5px}
+.phone-ui.wide.short .scroller .photo-grid .sceneoption{font-size:11.75px}
+.phone-ui.wide.short .panel .scroller .sceneoption .mark{height:15px;width:15px;top:4px;right:4px}
+.phone-ui.wide.short .panel .scroller .sceneoption small{display:block;margin-left:0;font-size:10.5px}
+.phone-ui.wide.short [data-tab=time] .sceneoption.live .here{left:auto;right:6px;top:4px}
+.phone-ui.wide.short [data-tab=time] .sceneoption.live[aria-pressed=true] .here{display:none}
+.phone-ui .panel .step-time{height:44px;flex:none;gap:5px;border-radius:24px;font-weight:570;white-space:nowrap;margin-left:auto;flex-direction:row-reverse;min-width:64px;font-size:12.5px;box-shadow:none;background:none;isolation:isolate;padding:0 9px;position:relative}
+.phone-ui.wide .panel .menuhead{margin-bottom:4px}
+.phone-ui .panel.menu03 .tabs{margin:0;padding-top:12px;display:flex;flex:none;align-items:center;padding-inline:16px}
+.phone-ui.wide .panel.menu03 .tabs{padding-top:7px}
+.phone-ui .menuhead .contextline{flex:1;min-width:0}
+.phone-ui .panel .step-time:before{content:"";position:absolute;inset:4px 0;border:1px solid #ffffff30;border-radius:99px;background:#ffffff0d;z-index:-1}
+.phone-ui .panel .step-time:hover:before{background:#ffffff21}
+.phone-ui .panel .step-time .g{width:15px}
+.phone-ui.small .panel .step-time{font-size:12px;min-width:59px;padding:0 6px}
+.phone-ui.small .panel .menuhead .tagline{font-size:10.5px}
+.phone-ui.compact .panel.menu03 .tabs button{font-size:10.8px;letter-spacing:-.22px}
+.phone-ui.small .panel.menu03 .tabs{padding-inline:9px}
+.phone-ui.wide.compact .panel.menu03 .tabs button{flex-direction:column;gap:2px;padding-block:3px;min-height:46px}
+.phone-ui .panel .manual-head,.phone-ui .manual-head [role=group],.phone-ui .manual-head button{display:flex;align-items:center}
+.phone-ui .panel .manual-head{justify-content:space-between;gap:7px;margin:0 0 4px;min-height:46px}
+.phone-ui .panel .manual-head h3{font-size:19px;letter-spacing:-.6px;color:#fff;margin:0;font-weight:640;line-height:1.2}
+.phone-ui .manual-head [role=group]{background:#ffffff0f;border-radius:22px;box-shadow:0 0 0 1px #ffffff24 inset;padding:0 3px;flex:none}
+.phone-ui .manual-head button{position:relative;gap:5px;font-size:13px;min-height:44px;min-width:70px;justify-content:center;padding-inline:10px;isolation:isolate;font-weight:560;color:#dce3e8}
+.phone-ui .manual-head button[aria-pressed=true]{color:white}
+.phone-ui .manual-head button[aria-pressed=true]:before{content:'';position:absolute;inset:3px 0;z-index:-1;background:#bf372f;box-shadow:0 0 0 1px #ffffff35 inset;border-radius:22px}
+.phone-ui .manual-head button .g{width:17px;height:17px;stroke-width:2}
+.phone-ui .panel .manual{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;min-height:calc(100% - 55px);justify-content:space-evenly}
+.phone-ui .manual li{display:flex;flex:1;align-items:center;gap:13px;padding:10px 0}
+.phone-ui .manual li+li{border-top:1px solid #ffffff1a}
+.phone-ui .manual .pic{width:43px;height:43px;display:flex;align-items:center;justify-content:center;flex:none;border-radius:22px;border:1px solid #ffffff35;background:#ffffff08;color:#ffd5c9}
+.phone-ui .manual .pic .g{width:22px;height:22px;stroke-width:1.75}
+.phone-ui .manual .pic-move{box-shadow:inset 0 0 0 4px #12202b,inset 0 0 0 5px #ffffff30}
+.phone-ui .manual .pic-move .g{background:#f9fafc;border-radius:50%;color:#283d48;padding:4px;width:24px;height:24px}
+.phone-ui .manual .pic-roller .g{height:28px;width:28px}
+.phone-ui .panel .manual b{font-size:14.5px;letter-spacing:-.19px;font-weight:630;display:block;line-height:1.25}
+.phone-ui .panel .manual p{font-size:13.2px;line-height:1.31;font-weight:410;color:#ccd6df;letter-spacing:-.04px;margin:3px 0 0;text-wrap:pretty}
+.phone-ui.compact .panel .manual-head h3{font-size:17px}
+.phone-ui.compact .manual-head button{font-size:12px;min-width:60px;padding-inline:7px}
+.phone-ui.compact .panel .manual b{font-size:13.75px}
+.phone-ui.compact .panel .manual p{font-size:12.7px}
+.phone-ui.compact .panel .manual li{padding:8px 0;gap:10px}
+.phone-ui.compact .manual .pic{width:38px;height:38px}
+.phone-ui:not(.wide) .panel .manual[aria-label="Flight tips"] li{padding-block:6px}
+
+.phone-ui .panel .step-time[hidden]{display:none}
+.phone-ui .panel :focus-visible{outline:2px solid #ffd391;outline-offset:-3px}
+.phone-ui .panel .scroller:focus-visible{outline-offset:-2px}
+.phone-ui .panel .scroller .url{-webkit-touch-callout:default;touch-action:auto}
+.phone-ui .panel .maptext a{color:inherit;text-decoration:underline}
+.phone-ui .panel .flight-setting .selection{display:flex;align-items:center;border-radius:16px;background:#ffffff16;padding:3px;gap:3px}
+.phone-ui .flight-setting .selection button{display:flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;flex:1;font-size:13px;border-radius:13px;padding:0 6px;min-height:44px;font-weight:590}
+.phone-ui .flight-setting .selection button svg{width:16px;height:16px}
+.phone-ui .flight-setting .selection button[aria-pressed=true]{background:#f3f3ef;color:#182325}
+.phone-ui.wide .panel .scroller .guide-line{min-height:50px}
+.phone-ui.wide .scroller[data-tab=share]:not(:has(.shareframe)){display:block}
+.phone-ui.wide .scroller[data-tab=share]:not(:has(.shareframe)) .url{margin-block:6px}
+.phone-ui:not(.wide) .photo-grid{min-height:238px;max-height:460px}
+@media(prefers-reduced-motion:no-preference){
+  .phone-ui .panel{animation:phone-menu-slide .22s cubic-bezier(.18,.75,.23,1)}
+  .phone-ui .manual .pic-move .g{animation:phone-menu-lift 3s ease-in-out infinite}
+  .phone-ui .manual .pic-roller .g{animation:phone-menu-lift 3s .5s ease-in-out infinite}
+  @keyframes phone-menu-slide{from{transform:translateY(30px);opacity:.1}to{transform:none;opacity:1}}
+  @keyframes phone-menu-lift{0%,12%,80%,100%{transform:none}35%,57%{transform:translateY(-6px)}}
+}

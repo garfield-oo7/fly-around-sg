@@ -1,0 +1,8 @@
+import * as T from 'three';
+import type {LabCtx} from './index';
+import {car,type CarKind} from '../kit/carshape';import {bus} from '../kit/busshape';import {lorry} from '../kit/lorryshape';import {bicycle,motorbike} from '../kit/bikeshape';import {carPaint} from '../kit/carpaint';
+/* Every road vehicle on a strip of asphalt, noses to the north, 5 m apart along x from 0: near shapes at z 0, the ones used from afar at z 30. */
+export function build(c:LabCtx){const deck=new T.Mesh(new T.PlaneGeometry(140,90).rotateX(-Math.PI/2).translate(40,.004,15),new T.MeshStandardMaterial({color:0x3a3b3d,roughness:.9}));deck.receiveShadow=true;c.root.add(deck);const m=carPaint('instance'),n:Record<string,number[]>={};
+  const put=(k:string,g:T.BufferGeometry,x:number,z:number,col:number)=>{const o=new T.InstancedMesh(g,m,1),q=new T.Color(col);o.setMatrixAt(0,new T.Matrix4().makeTranslation(x,.004,z));g.setAttribute('iC',new T.InstancedBufferAttribute(Float32Array.of(q.r,q.g,q.b,.4),4));o.castShadow=o.receiveShadow=true;o.frustumCulled=false;c.root.add(o);(n[k]??=[]).push(g.attributes.position.count/3)};
+  const all:[string,(f:boolean)=>T.BufferGeometry,number][]=[...(['sedan','hatch','suv','mpv','taxi','van'] as CarKind[]).map((k,i)=>[k,(f:boolean)=>car(k,f),[0x24272a,0x7d1a20,0xeceded,0xb9bec2,0x1f4f95,0xeceded][i]] as [string,(f:boolean)=>T.BufferGeometry,number]),['single',f=>bus(false,f),0x8dbf2e],['double',f=>bus(true,f),0x7fae35],['box',f=>lorry('box',f),0xe6e6e2],['tipper',f=>lorry('tipper',f),0xc8882a],['flat',f=>lorry('flat',f),0x2f5f9a],['motorbike',motorbike,0x9a1f22],['bicycle',bicycle,0x2f6f86]];
+  all.forEach(([k,g,col],i)=>{put(k,g(true),i*5,0,col);put(k,g(false),i*5,30,col)});(window as any).__tris=n}

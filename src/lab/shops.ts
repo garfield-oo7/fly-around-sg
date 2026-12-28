@@ -1,0 +1,3 @@
+import type {LabCtx} from './index';
+export function build(c:LabCtx){const n:[string,string][]=[['Black Tap Craft Burgers & Beer','restaurant'],['café nesuto','cafe'],['Louis Vuitton Island Maison','shop'],['7-Eleven','convenience'],['Le Noir','bar']];let x=-17;for(const[s,t]of n){c.kit.signs.shopfront({a:[x,0],b:[x+6.6,0],y:0,height:4.2,name:s,type:t,unit:'#01-8'+(x+17|0)});x+=7}c.batch.box(36,8,.3,'plaster',0xcfc8ba,{z:-.2});
+  c.kit.signs.directory(4,7,Math.PI*.9,{title:'The Shoppes at Marina Bay Sands',groups:[{head:'Level 1',rows:[['Maison Boulud','#01-83'],['Yardbird','#01-82'],['Le Noir','#01-84']]},{head:'Level B2',rows:[['Apple','#B2-06']]}]});c.kit.signs.street(-6,6,Math.PI,'Bayfront Avenue');c.kit.signs.station(-2,7,Math.PI,'Bayfront','CE1 / DT16','D')}

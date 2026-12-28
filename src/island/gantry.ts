@@ -1,0 +1,19 @@
+import type {Pt} from '../core/types';import type {World} from '../core/world';
+import {dist} from '../core/geo';import {frame,type Pen,type V} from './pen';import type {RoadMask} from './roadmask';import {ERP} from './gantries';
+/* Road pricing gantries, each on its surveyed line: two posts, a light lattice beam, and over every lane the aerials and cameras that read the
+   units in cars. The first frame that traffic meets carries the blue sign and a dark message board. */
+const WHITE=0xd6dadc,GREY=0x9aa0a4,INK:Record<string,number[][]>={E:[[0,0,0,1],[0,1,.8,1],[0,.5,.68,.5],[0,0,.8,0]],R:[[0,0,0,1],[0,1,.75,1],[.75,1,.75,.5],[.75,.5,0,.5],[.35,.5,.8,0]],P:[[0,0,0,1],[0,1,.75,1],[.75,1,.75,.48],[.75,.48,0,.48]]};
+/** Posts moved out to the verge where the line ends a little short of it. */
+export function spans(i:number,j:number,m:RoadMask){const o:{a:Pt;b:Pt;h:number}[]=[];for(const q of ERP){const x=(q[0]+q[2])/2,z=(q[1]+q[3])/2;if(Math.floor(x/512)!==i||Math.floor(z/512)!==j)continue;const a:Pt=[q[0]-i*512,q[1]-j*512],b:Pt=[q[2]-i*512,q[3]-j*512],l=dist(a,b),u=(b[0]-a[0])/l,v=(b[1]-a[1])/l;for(const[p,s]of[[a,-1],[b,1]] as [Pt,number][])for(let k=0;k<32;k++){const t=s*(k&1?-1:1)*(k>>1)*.25,X=p[0]+u*t,Z=p[1]+v*t;if(!m.road(X,Z)&&!m.road(X+u*s*.25,Z+v*s*.25)&&!m.road(X-u*s*.2,Z-v*s*.2)){p[0]=X;p[1]=Z;break}}o.push({a,b,h:q[4]})}return o}
+export function gantries(i:number,j:number,pen:Pen,y:(x:number,z:number)=>number,m:RoadMask,w:World,travel:(x:number,z:number)=>number|undefined){const all=spans(i,j,m);
+  for(const g of all){let{a,b}=g;const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,go=travel(x,z);let h=Math.atan2(b[0]-a[0],-(b[1]-a[1]))-Math.PI/2;
+    // The front looks at the traffic that comes towards it.
+    if(go!==undefined&&Math.cos(go-h)>0){h+=Math.PI;[a,b]=[b,a]}const Y=y(x,z),L=dist(a,b),f=frame(x,Y,z,h),t0=g.h+.1,t1=t0+.62,e=L/2,box=(u:number,t:number,v:number,W:number,H:number,D:number,r=0)=>{const p=f(u,t,v);pen.box(p[0],p[1],p[2],W,H,D,h+r,true)};
+    for(const s of[-1,1]){const p=f(s*e,0,0),q=y(p[0],p[2]);pen.use('metal',WHITE);pen.pole(p[0],q,p[2],Y+t1+.12-q,.15,.13,10);pen.box(p[0],q,p[2],.55,.05,.55,h);pen.tint(GREY);pen.box(p[0],q+.9,p[2],.34,.62,.36,h);w.addPost(p[0],p[2],.2,q-1,Y+t1)}
+    pen.use('metal',WHITE);for(const t of[t0,t1])pen.beam(f(-e,t+.07,0),f(e,t+.07,0),.14,.14);const n=Math.max(3,Math.round(L/1.5));for(let k=0;k<n;k++){const u0=-e+L*k/n,u1=u0+L/n;pen.bar(f(u0,k&1?t1:t0,0),f(u1,k&1?t0:t1,0),.035,.035,5);if(k)pen.bar(f(u0,t0,0),f(u0,t1,0),.03,.03,5)}
+    // Aerials look down and forward, a camera and a lamp stand between them.
+    const c=Math.max(1,Math.round((L-1)/3.3));for(let k=0;k<c;k++){const u=-e+L*(k+.5)/c;pen.use('plastic',0xe8eaea);box(u,t0-.16,.24,.62,.3,.16);pen.tint(0x44494c);box(u,t0+.1,.14,.12,.3,.14);const p=f(u+.75,t1+.16,0),q=f(u+.75,t1+.1,.52);pen.tint(0xdfe2e2);pen.bar(p,q,.075,.075,8,true);pen.tint(0x111416);const o=f(u+.75,t1+.098,.535);pen.bar(q,o,.06,.06,8,true);pen.tint(0xdfe2e2);box(u-.7,t1+.08,.05,.26,.17,.2)}
+    const up=f(0,0,0),near=all.some(o=>{if(o===g)return false;const X=(o.a[0]+o.b[0])/2-up[0],Z=(o.a[1]+o.b[1])/2-up[2],d=Math.hypot(X,Z);return d<32&&X*Math.sin(h)-Z*Math.cos(h)>3});if(near)continue;
+    const W=Math.min(2.3,L*.24),T=t1+.2;pen.use('plastic',0x173f8f);box(-L*.18,T,.1,W,1.05,.06);pen.use('plastic',0xf2f3f1);for(const s of[-1,1]){box(-L*.18+s*(W/2-.05),T+.05,.134,.03,.95,.012);box(-L*.18,T+(s<0?.05:.97),.134,W-.1,.03,.012)}
+    [...'ERP'].forEach((k,n)=>{for(const[x0,y0,x1,y1]of INK[k]){const S=.52,X=(q:number)=>-L*.18-(q*S*.85+(n-1)*.62-.21),A=f(X(x0),T+.27+y0*S,.14),B=f(X(x1),T+.27+y1*S,.14);pen.bar(A,B,.042,.042,4)}});
+    pen.use('plastic',0x111315);box(L*.18,T,.1,W*1.15,1.05,.16);pen.use('metal',GREY);for(const u of[-L*.18-W*.35,-L*.18+W*.35,L*.18-W*.4,L*.18+W*.4])pen.bar(f(u,t0,0),f(u,T+.9,.05),.03,.03,5)}}

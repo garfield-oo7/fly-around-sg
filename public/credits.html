@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sources and licences · Fly Around SG</title>
+  <style>
+    :root{color-scheme:light dark;--ink:#192c32;--paper:#f7f7f3;--link:#006b68;--line:#15323726}
+    @media(prefers-color-scheme:dark){:root{--ink:#e6eef0;--paper:#142126;--link:#8dd9ce;--line:#d1f4ff30}}
+    body{max-width:44rem;margin:auto;padding:clamp(1.2rem,5vw,4rem);background:var(--paper);color:var(--ink);font:1rem/1.6 system-ui,sans-serif}
+    a{color:var(--link);text-underline-offset:.18em}h1,h2{line-height:1.15;letter-spacing:-.025em}
+    h1{font-size:clamp(2rem,6vw,3rem);margin:.6em 0}h2{border-top:1px solid var(--line);padding-top:1.35em;margin-top:1.5em;font-size:1.28rem}
+    li{margin-block:.75em}ul{padding-left:1.25em}
+  </style>
+</head>
+<body>
+<main>
+  <a href="/">Fly Around SG</a>
+  <h1>Sources and licences</h1>
+  <p>Fly Around SG combines open maps, surveys and satellite measurements with hand-built landmarks.
+    Some heights, building details and street layouts are estimates. This is a game. Use an official map for navigation.</p>
+  <h2>Streets, buildings and place names</h2>
+  <p>Map © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+    We projected, clipped and adapted the map, including the 21 December 2026
+    <a href="https://download.geofabrik.de/asia/malaysia-singapore-brunei.html">Geofabrik extract</a>.
+    The adapted map database is available under the
+    <a href="https://opendatacommons.org/licenses/odbl/1-0/">Open Database Licence 1.0</a>.
+    <a href="https://github.com/garfield-oo7/fly-around-sg/tree/main/public/island">Download the game map</a>.</p>
+  <p>We estimated missing heights and industrial structures from
+    <a href="https://sites.research.google/gr/open-buildings/temporal/">Google Open Buildings 2.5D Temporal</a>
+    (June 2023, Sirko and colleagues), using its ODbL 1.0 option. This product uses Sentinel-2 data.</p>
+  <h2>Singapore public data</h2>
+  <p>Contains information from the following agencies, available under the
+    <a href="https://data.gov.sg/open-data-licence">Singapore Open Data Licence</a>.
+    No agency endorses this game. For reuse beyond playing it, obtain the applicable rights directly from the source.</p>
+  <ul>
+    <li><a href="https://datamall.lta.gov.sg/content/datamall/en/static-data.html">Land Transport Authority DataMall</a>
+      supplies road markings, kerbs, signs, lights, railings, walkways, bus stops and ERP locations
+      (September 2026, with traffic signs from November 2026).
+      <a href="https://datamall.lta.gov.sg/content/datamall/en/SingaporeOpenDataLicence.html">LTA licence</a>.</li>
+    <li>The Housing &amp; Development Board’s
+      <a href="https://data.gov.sg/datasets/d_17f5382f26140b1fdae0ba2ef6239d2f/view">Property Information</a>
+      and <a href="https://data.gov.sg/datasets/d_16b157c52ed637edd6ba1232e026258d/view">Existing Building</a>
+      datasets inform block numbers, heights and façades. Accessed 23 December 2026.</li>
+    <li>The Urban Redevelopment Authority’s
+      <a href="https://data.gov.sg/datasets/d_90d86daa5bfaa371668b84fa5f01424f/view">Master Plan 2019 Land Use</a>
+      helps identify industrial land. Accessed 23 December 2026.</li>
+  </ul>
+  <h2>Terrain, trees and aerial views</h2>
+  <p>We sampled, reprojected or simplified the following sources, used under
+    <a href="https://creativecommons.org/licenses/by/4.0/">Creative Commons Attribution 4.0</a>.</p>
+  <ul>
+    <li>Terrain heights from <a href="https://zenodo.org/records/15689805">GEDTM30</a>, Yu-Feng Ho and colleagues, OpenGeoHub, 2025.</li>
+    <li>Tree positions and sizes from <a href="https://registry.opendata.aws/dataforgood-fb-forests/">High Resolution Canopy Height Maps</a>,
+      Meta and World Resources Institute, 2024. Source imagery © 2016 Maxar. Accessed 23 December 2026.</li>
+    <li>Forest and mangrove cover from <a href="https://doi.org/10.5281/zenodo.7254221">ESA WorldCover 2021 v200</a>,
+      Zanaga and colleagues. © ESA WorldCover project 2021. Contains modified Copernicus Sentinel data (2021)
+      processed by the ESA WorldCover consortium.</li>
+  </ul>
+  <p>Ground colours and the view beyond the island contain modified
+    <a href="https://dataspace.copernicus.eu/data-collections/copernicus-sentinel-missions/sentinel-2">Copernicus Sentinel-2 data</a>
+    (2023–2026). We combined cloud-free samples from several dates.</p>
+  <h2>Artwork and software</h2>
+  <p>Skies, foliage and surface textures use <a href="https://polyhaven.com/license">Poly Haven assets under CC0</a>.
+    We simplified letter outlines from Archivo Black, Bebas Neue, Yeseva One, Alfa Slab One,
+    Righteous, Ma Shan Zheng and Noto Sans CJK under the <a href="https://openfontlicense.org/">SIL Open Font License</a>.</p>
+  <p>The original game code is available under the
+    <a href="https://github.com/garfield-oo7/fly-around-sg/blob/main/LICENSE">MIT licence</a>.
+    It uses Three.js, ws and 3D Tiles Renderer. The map, fonts, third-party assets and libraries retain
+    their own licences. See the <a href="https://github.com/garfield-oo7/fly-around-sg/blob/main/DATA_LICENSES.md">source inventory</a>
+    and <a href="/notices.txt">licence notices</a>.</p>
+</main>
+</body>
+</html>

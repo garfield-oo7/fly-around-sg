@@ -1,0 +1,38 @@
+import * as T from 'three';
+import {uniforms,AIR_GLSL,HAZE_GLSL} from '../../core/env';import {glowUniforms} from '../../core/glow';
+/* What is not solid: lamps seen from far, and the marks ships leave on the water. One draw call each. */
+/** Moves a vertex towards the eye by a small share of its distance: same spot on the screen, but in front of the surface it lies on. */
+const NEAR=`vec3 lift(vec3 w,float k){vec3 v=cameraPosition-w;float d=length(v);return w+v/d*min(d*k+.06,d*.5);}`;
+export class Lamps{
+  points:T.Points;count=0;private p:number[]=[];private c:number[]=[];private s:number[]=[];private g=new T.BufferGeometry();private m:T.ShaderMaterial;
+  constructor(){this.m=new T.ShaderMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending,uniforms:{...uniforms,uLamps:glowUniforms.uLamps,dens:{value:.0001},px:{value:800}},vertexShader:AIR_GLSL+`attribute vec3 col;attribute vec2 s;uniform float uNight,uLamps,uTime,dens,px;varying vec3 c;varying float hard;void main(){vec4 v=viewMatrix*vec4(position,1.);float d=length(v.xyz);gl_Position=projectionMatrix*v;gl_Position.z+=.0;/* every lamp has its own moment to come on, along with the street lamps */float own=fract(sin(dot(position.xz,vec2(12.9898,78.233)))*43758.5453),own2=fract(own*91.7),on=step(.01+.98*own,uLamps)*(.35+.65*uNight);if(s.y>2.5&&s.y<3.5)on=max(on,.10);if(s.y>.5&&s.y<1.5)on*=step(.5,fract(uTime*.55+position.x*.013));if(s.y>=5.)on*=step(.95,fract(uTime*2.+s.y));
+      /* a lamp is a hand's breadth across: from any distance a point, with a little glare round it. No two are as bright. */float mast=step(2.,s.x),real=min(s.x*mix(.42,1.3,mast),.22+d*mix(.0022,.0052,mast))*px/d,size=max(real,2.1+1.3*step(3.5,s.y)*smoothstep(8000.,20000.,cameraPosition.y)),bri=mix(.35+1.5*own2*own2,2.2,mast);float k=on*bri*min(1.,pow(s.x*1500./d,s.y>3.5&&s.y<5.?1.15:1.5))*exp(-d*dens*.8*sgAir(cameraPosition.y,max(position.y,0.)));/* blue taxiway lamps are faint: seen on the field, lost from far off */k*=mix(1.,.10,step(col.r*1.4,max(col.b,col.g))*smoothstep(900.,5000.,d))*mix(1.,.38,smoothstep(3500.,16000.,d));/* from high up the sheet of lamps in air.ts shows everything on land */if(s.y<3.5||s.y>=5.)k*=1.-.985*smoothstep(600.,2200.,cameraPosition.y)*smoothstep(3000.,8000.,d);else if(s.y<5.)k*=1.+5.*smoothstep(3000.,20000.,cameraPosition.y);hard=real>3.?1.:0.;vec3 cl=mix(col,vec3(dot(col,vec3(.3,.6,.1))),.12);
+      /* ships seen from space (ISS070-E-80842, 48 at the eastern anchorage): most are grey specks a fifth as bright as a main road, the brightest fifth are sodium and up to 2.8 times as bright */if(s.y>3.5&&s.y<4.5){float up=smoothstep(4000.,16000.,cameraPosition.y);vec2 g=floor(position.xz/420.);float h1=fract(sin(dot(g,vec2(127.1,311.7)))*43758.5453),h2=fract(h1*57.31);k*=mix(1.,.045*exp(4.2*h1),up);cl=mix(cl,h1>.78?vec3(1.,mix(.74,.40,h2),.17):mix(vec3(.80,1.,.88),vec3(1.,.93,.72),h2),up*.9);}
+      c=cl*k*(mix(2.8,2.5,hard)+1.9*mast);/* no brighter, or every lamp burns out to the same white */gl_PointSize=size*1.6;if(k<.003)gl_Position=vec4(2.,2.,2.,1.);}`,
+      fragmentShader:`varying vec3 c;varying float hard;void main(){vec2 q=gl_PointCoord*2.-1.;float r=dot(q,q);if(r>1.)discard;gl_FragColor=vec4(mix(c,vec3(max(c.r,c.g)),hard*exp(-r*16.)*.8)*(exp(-r*3.4)+hard*2.*exp(-r*16.)),1.);}`});this.points=new T.Points(this.g,this.m);this.points.frustumCulled=false;this.points.renderOrder=7;this.points.name='working-lamps';this.points.matrixAutoUpdate=false}
+  /** `kind` 0 steady, 1 slow flash, 3 also shows faintly by day, 4 a ship's, 5 to 6 a short flash twice a second, the fraction being its turn. */
+  add(x:number,y:number,z:number,col:number|T.Color,size=1,kind=0){C.set(col as any);this.count++;this.p.push(x,y,z);this.c.push(C.r,C.g,C.b);this.s.push(size,kind);return this.s.length/2-1}
+  bake(){this.g.setAttribute('position',new T.Float32BufferAttribute(this.p,3).setUsage(T.DynamicDrawUsage));this.g.setAttribute('col',new T.Float32BufferAttribute(this.c,3));this.g.setAttribute('s',new T.Float32BufferAttribute(this.s,2));this.p=[]}
+  /** Moves the first lamps, which belong to what is under way. */
+  move(from:number,n:number,f:(a:Float32Array)=>void){const a=this.g.attributes.position as T.BufferAttribute;f(a.array as Float32Array);a.addUpdateRange(from*3,n*3);a.needsUpdate=true}
+  update(night:number,dens:number,h:number){this.points.visible=night>.02||glowUniforms.uLamps.value>0;this.m.uniforms.dens.value=dens;this.m.uniforms.px.value=h}
+}
+const C=new T.Color();
+export class Wakes{
+  mesh:T.Mesh;private g=new T.InstancedBufferGeometry();private m:T.ShaderMaterial;private a:number[]=[];private b:number[]=[];
+  constructor(){this.g.instanceCount=0;this.g.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,1,0,0,1,0,1,-1,0,1],3));this.g.setIndex([0,2,1,0,3,2]);
+    this.m=new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{...uniforms,dens:{value:.0001}},vertexShader:`attribute vec4 a,b;uniform float uNight;varying vec2 q;varying vec4 k;varying vec3 w;${NEAR}void main(){k=b;float mv=step(.1,b.z);float back=mix(b.x*.5+9.,b.x*.5+b.w,mv);float wide=mix(b.y*.5+9.,b.y*.5+10.+position.z*b.w*.21,mv);q=vec2(position.x*wide,mix(-b.x*.5-9.,back,position.z));float s=sin(a.w),c=cos(a.w);w=vec3(c*q.x-s*q.y+a.x,.05,s*q.x+c*q.y+a.z);w.y+=a.y;gl_Position=projectionMatrix*viewMatrix*vec4(lift(w,.0012),1.);}`,
+      fragmentShader:`varying vec2 q;varying vec4 k;varying vec3 w;uniform float uTime,uNight,dens;uniform vec3 uHaze,uHazeSun,uSun;${HAZE_GLSL}
+        float h(vec2 p){vec3 v=fract(vec3(p.xyx)*.1031);v+=dot(v,v.yzx+33.33);return fract((v.x+v.y)*v.z);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+        void main(){float hb=k.y*.5,hl=k.x*.5;/* the hull tapers to the bow */float t=clamp((q.y+hl)/(k.x*.2),0.,1.);float half_=hb*sqrt(max(t,.02));vec2 o=vec2(abs(q.x)-half_,abs(q.y)-hl);float d=length(max(o,0.))+min(max(o.x,o.y),0.);
+          float dark=.62*exp(-max(d,0.)/2.6);vec3 c=vec3(.012,.022,.020)*(1.-.93*uNight);float a=dark;
+          if(k.z>.1){float px=length(fwidth(q)),b=q.y+hl;float fo=0.;float nz=mix(n(q*.35+vec2(0.,-uTime*k.z*.35))*.6+n(q*1.1+vec2(0.,-uTime*k.z*1.1))*.4,.5,smoothstep(1.,6.,px));
+            float arm=abs(abs(q.x)-(half_*step(b,k.x)+hb*.0+b*.15+1.)),wd=1.2+b*.018;fo+=exp(-arm*arm/(wd*wd))*exp(-b/(k.w*.33))*smoothstep(.25,.7,nz)*.8;
+            float s=q.y-hl;if(s>0.){float ww=hb*(.8+.0028*s*8.);fo+=exp(-pow(q.x/ww,4.))*(.70*exp(-s/(k.w*.10))*smoothstep(.2,.75,nz)+.20*exp(-s/(k.w*.45)));}
+            fo+=exp(-max(d,0.)/2.)*smoothstep(.35,.8,nz)*.45*smoothstep(hl*1.2,-hl,q.y);fo=clamp(fo,0.,.85);vec3 fc=vec3(.80,.86,.85)*(mix(.05,1.,1.-uNight))*(.45+.55*max(uSun.y,0.));c=mix(c,fc,fo/(fo+a+1e-4)*step(0.,.5));a=max(a*(1.-fo),fo);}
+          vec3 v=w-cameraPosition;float far=exp(-length(v)*dens*sgAir(cameraPosition.y,0.));gl_FragColor=vec4(c,a*far);}`});this.mesh=new T.Mesh(this.g,this.m);this.mesh.frustumCulled=false;this.mesh.renderOrder=6;this.mesh.name='working-wakes';this.mesh.matrixAutoUpdate=false}
+  add(x:number,z:number,h:number,L:number,B:number,speed=0,len=0){this.a.push(x,0,z,h);this.b.push(L,B,speed,len)}
+  bake(){this.g.setAttribute('a',new T.InstancedBufferAttribute(new Float32Array(this.a),4).setUsage(T.DynamicDrawUsage));this.g.setAttribute('b',new T.InstancedBufferAttribute(new Float32Array(this.b),4));this.g.instanceCount=this.a.length/4}
+  move(n:number,f:(a:Float32Array)=>void){const a=this.g.attributes.a as T.InstancedBufferAttribute;f(a.array as Float32Array);a.clearUpdateRanges();a.addUpdateRange(0,n*4);a.needsUpdate=true}
+  update(dens:number){this.m.uniforms.dens.value=dens}
+}

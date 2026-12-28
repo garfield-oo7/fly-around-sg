@@ -1,0 +1,3 @@
+import type {LabCtx} from './index';import {labCtx} from '../areas/marinabay/east/util';import {buildArtScience} from '../areas/marinabay/east/artscience';import {buildApple} from '../areas/marinabay/east/apple';import {buildHelix} from '../areas/marinabay/east/helix';import {buildFlyer} from '../areas/marinabay/east/flyer';import {buildMBS} from '../areas/marinabay/east/mbs';
+const at:Record<string,[number,number]>={art:[353,-121],apple:[175,185],helix:[500,-285],flyer:[793,-488]};
+export async function build(c:LabCtx){const w=new URLSearchParams(location.search).get('part')??'art';const e=await labCtx(c,...(at[w]??at.art));buildArtScience(e);buildApple(e);buildHelix(e);buildFlyer(e);buildMBS(e)}

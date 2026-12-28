@@ -1,0 +1,1 @@
+{"name":"fly-around-sg-data","private":true,"type":"module","description":"Map data pipeline. Run with Node 26, no build step.","devDependencies":{"@resvg/resvg-js":"2.6.2","geotiff":"3.0.5","pngjs":"7.0.0","polygon-clipping":"0.15.7"}}

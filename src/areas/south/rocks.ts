@@ -1,0 +1,6 @@
+import type {Crag} from './crag';import type {Pt} from './bits';
+// Dragon's Teeth Gate, read off two photos: a slab 6 m high whose left side stands nearly upright and then juts into a head, while its right side slopes back.
+const PINK:Crag['tint']=[0xf8cfc0,0xeca996,0x3a3331],GREY:Crag['tint']=[0xb5aca8,0x857b78,0x3a3534];
+export const SLAB=(A:Pt,facet=.17):Crag=>({A,H:6.2,K:[[0,-.5,.1,2,1.3],[.12,-.42,.1,2,1.35],[.27,-.14,.05,1.92,1.3],[.45,.15,0,1.68,1.2],[.55,.26,0,1.52,1.12],[.62,.75,-.15,1.62,1.15],[.7,1.2,-.3,1.68,1.2],[.8,1.68,-.4,1.55,1.18],[.9,2.1,-.4,1.28,1.05],[1,2.15,-.35,1.02,.9]],beds:[.13,.25,.39,.5,.62,.75,.88,1],round:13,step:.2,crack:.26,open:[1,4,8,11],seed:3,tint:PINK,facet,rough:.06,dip:.6,rain:.88});
+export const BOULDER=(facet=.15):Crag=>({A:[-.36,.93],H:2.05,K:[[0,0,0,1.6,1.3],[.35,0,0,1.55,1.25],[.65,.05,.05,1.3,1.05],[1,.1,.1,.75,.55]],beds:[.42,.78,1],round:9,step:.17,crack:.2,open:[1,3,5,7],seed:7,tint:GREY,facet,rough:.075,dip:.25,rain:.75});
+export const STONE=(r:number,i:number):Crag=>({A:[Math.cos(i),Math.sin(i)],H:r*1.4,K:[[0,0,0,r,r*.8],[.6,0,0,r,r*.8],[1,0,0,r*.6,r*.5]],beds:[.6,1],round:5,step:r*.12,crack:r*.1,open:[1],seed:20+i,tint:PINK,facet:.2,rough:r*.05,dip:r*.2,rain:.7});

@@ -1,0 +1,65 @@
+#phone {
+  position: fixed;
+  inset: 0;
+  overflow: auto;
+  box-sizing: border-box;
+  padding: calc(28px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(7svh + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: linear-gradient(#07112588, transparent 38%, #071125 77%),
+              url(/open/tall-19.35.webp) center top / 100% auto no-repeat, #071125;
+  text-align: center;
+}
+#phone:not([hidden]) { display: flex; flex-direction: column; align-items: center; gap: 24px }
+#phone .brand { display: flex; align-items: center; gap: 9px; font-size: 22px; font-weight: 700; letter-spacing: -.03em }
+#phone .message {
+  box-sizing: border-box;
+  width: min(100%, 390px);
+  margin-top: auto;
+  padding: 28px 22px 22px;
+  background: #111d2af7;
+  border: 1px solid #ffffff38;
+  border-radius: 26px;
+  box-shadow: 0 16px 40px #0004;
+}
+#phone h1 { margin: 10px 0; font-size: clamp(24px, 6.5vw, 28px); letter-spacing: -.035em; line-height: 1.15 }
+#phone p { margin: 0 auto 22px; max-width: 32ch; font-size: 16px; line-height: 1.45; color: #d2dce8; text-wrap: pretty }
+#phone p:has(+ .tip) { margin-bottom: 8px }
+#phone .tip { color: #fff }
+#phone button {
+  width: 100%; min-height: 50px; display: flex; align-items: center; justify-content: center; gap: 9px;
+  border-radius: 26px; background: transparent; box-shadow: inset 0 0 0 1px #ffffff59; font-size: 16px; font-weight: 650;
+}
+#phone #copy { background: #d62936; box-shadow: none }
+#phone #continue { margin-top: 12px }
+#phone button:active { filter: brightness(.85); background-color: #ffffff14 }
+#phone [role=status]:not(:empty) { margin-top: 10px; color: #bcf3e3 }
+#phone input { box-sizing: border-box; width: 100%; margin-top: 8px; padding: 10px; font: 16px system-ui; border: none; border-radius: 8px }
+@media (max-height: 720px) {
+  #phone { padding-block: calc(16px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-bottom)) }
+  #phone .message { padding: 18px }
+  #phone .message > svg { width: 34px; height: 34px }
+  #phone p { margin-bottom: 16px; font-size: 15px }
+}
+@media (orientation: landscape) {
+  #phone:not([hidden]) { flex-direction: row; justify-content: space-evenly; gap: 10px; background-position: left center; background-size: 100% 100%, 65% auto }
+  #phone .brand { align-self: flex-start; font-size: 18px }
+  #phone .message { margin-block: auto; width: 60%; padding: 16px }
+  #phone .message > svg { display: none }
+  #phone h1 { margin-top: 0; font-size: 23px }
+  #phone button { min-height: 44px }
+}
+/* The graphics card was taken away: src/core/game.ts. */
+.lost {
+  position: fixed; inset: 0; z-index: 5; box-sizing: border-box; padding: 24px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+  background: #16222b; text-align: center; font-size: 17px;
+}
+.lost p { margin: 0 }
+.lost button { min-width: 180px; min-height: 50px; border-radius: 26px; background: #d62936; box-shadow: none; font-size: 16px; font-weight: 650 }
+/* ?diag=1: src/core/boot.ts. */
+.diag {
+  position: fixed; z-index: 6; left: max(8px, env(safe-area-inset-left)); top: calc(56px + env(safe-area-inset-top)); max-width: 60vw;
+  padding: 6px 8px; border-radius: 8px; background: #000a; pointer-events: none;
+}
+.diag pre { margin: 0 0 6px; font: 10px/1.35 ui-monospace, Menlo, monospace; white-space: pre-wrap }
+.diag button { min-height: 32px; padding: 0 10px; border-radius: 8px; font-size: 12px; pointer-events: auto }
+.diag textarea { display: block; width: 100%; height: 90px; margin-top: 6px; box-sizing: border-box; font-size: 16px; pointer-events: auto }

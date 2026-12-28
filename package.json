@@ -1,0 +1,38 @@
+{
+  "name": "fly-around-sg",
+  "version": "0.1.0",
+  "description": "Walk and fly around Singapore in a 3D browser game.",
+  "scripts": {
+    "dev": "vite --port 4180 --strictPort",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "start": "node server/start.mjs",
+    "serve": "node server/index.mjs",
+    "map:layers": "node scripts/map-layers.mjs",
+    "test": "npm run typecheck && npm run build && node scripts/check/chunks.mjs && node scripts/map-layers.mjs --check && node scripts/check/geometry.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/garfield-oo7/fly-around-sg.git"
+  },
+  "type": "module",
+  "dependencies": {
+    "3d-tiles-renderer": "^0.5.5",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "playwright": "^1.60.0",
+    "rolldown": "^1.5.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

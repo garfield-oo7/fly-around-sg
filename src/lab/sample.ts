@@ -1,0 +1,2 @@
+import type {LabCtx} from './index';
+export function build(c:LabCtx){(['concrete','plaster','stone','granite','metal','steel','glass','timber','tile','fabric','plastic','rock','emissive'] as const).forEach((m,i)=>c.batch.box(1.6,2.4,1.6,m,[0xb8b2a6,0xe5dccb,0xcdbb98,0x8d8a86,0x8a9096,0xc8ccd0,0x7d95a6,0x8a5f3a,0xb5553a,0xd8433b,0x2f7d5b,0x7a746a,0xffc070][i],{x:(i-6)*2.2}));c.kit.veg.add('raintree',-8,-10,{h:12})}

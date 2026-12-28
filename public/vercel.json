@@ -1,0 +1,1 @@
+{"rewrites": [{"source": "/v/:mark/:path*", "destination": "/:path*"}], "headers": [{"source": "/assets/(.*)", "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]}, {"source": "/v/(.*)", "headers": [{"key": "Cache-Control", "value": "public, max-age=31536000, immutable"}]}]}
