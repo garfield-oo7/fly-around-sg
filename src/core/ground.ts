@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {coastChamfer,isFullRect} from './coast';
 import type {RegionData,TerrainData,Pt,GroundKind,Zone} from './types';
 import {PolyIndex,area,box,clamp,lerp,smooth,inPoly} from './geo';
 import {uniforms} from './env';
@@ -41,7 +42,9 @@ const ZONE:Record<string,GroundKind>={grass:'grass',park:'grass',garden:'grass',
 /** Still inland water with a level of its own above the sea, and land that runs down to it. */
 export const lakeside=(a:{kind:string;y?:number;cliff?:boolean})=>!a.cliff&&(a.y??0)>.3&&/^(water|basin|lake|reservoir)$/.test(a.kind);
 export interface Paint{kind:GroundKind;poly:Pt[]}
-export const beachZone=(a:Zone)=>/^(beach|sand|shingle)$/.test(a.kind)&&!a.inlandSand&&fullArea(a)>400;
+export const beachZone=(a:Zone)=>(a.kind==='beach'||a.kind==='sand'||a.kind==='shingle')&&!a.inlandSand&&fullArea(a)>400;
+const WATER_KIND=new Set(['water','river','canal','basin','pool','lake','reservoir','swimming_pool']);
+
 /** Bilinear height with sea cells omitted, before cutting the beaches. */
 export function landHeight(t:TerrainData,x:number,z:number){
   const u=clamp((x-t.x0)/t.cell,0,t.nx-1.001),v=clamp((z-t.z0)/t.cell,0,t.nz-1.001);
@@ -56,30 +59,58 @@ export function landHeight(t:TerrainData,x:number,z:number){
 }
 export class Ground{
   group=new T.Group();
-  /** Signed distance to the water's edge in metres, positive on land. */ coast!:Float32Array;private cw=0;private ch=0;private cr=1;private beach?:Float32Array;/** Sea floor within 22 m of a beach, 0 to 255. */private shelf?:Uint8Array;
+  // Uniform tiles need only one value. Materialize a grid if the caller
+  // reads or changes the underlying samples.
+  private coastGrid?:Float32Array;
+  /** Signed distance to the water's edge in metres, positive on land. */
+  get coast(){
+    if(!this.coastGrid)this.coastGrid=new Float32Array(this.cw*this.ch).fill(this.coastFill);
+    return this.coastGrid
+  }
+  set coast(grid:Float32Array){this.coastGrid=grid}
+  private cw=0;private ch=0;private cr=1;private invCr=1;private coastFill=0;
+  private bx0=0;private bz0=0;private cw1=0;private ch1=0;
+  private beach?:Float32Array;/** Sea floor within 22 m of a beach, 0 to 255. */private shelf?:Uint8Array;
   private tiles=new Map<string,{far:T.Mesh;near?:T.Mesh}>();private queue:string[]=[];
   main:Zone[]=[];ponds:Zone[]=[];/** Grass verges along every road: set for Jurong Island's tiles. */ verges=false;/** Paints surveyed asphalt over the sheets, in place of centrelines. */ asphalt?:(gs:CanvasRenderingContext2D[],x0:number,z0:number,size:number)=>void;
   constructor(public d:RegionData,private t:TerrainData,private paint:Paint[],private aniso=8,private base:GroundKind='paving'){
-    for(const a of d.areas)if(/^(water|river|canal|basin|pool|lake|reservoir|swimming_pool)$/.test(a.kind)){const s=fullArea(a);if(/Reservoir|River|Strait|Lagoon/i.test(a.name??'')&&s>9000||a.kind==='river'||a.kind==='reservoir'||s>60000)this.main.push(a);else if(s>25)this.ponds.push(a)}
-    this.raster()}
+    const bs:Zone[]=[];
+    for(let i=0;i<d.areas.length;i++){
+      const a=d.areas[i],k=a.kind;
+      if(WATER_KIND.has(k)){const s=fullArea(a);if(k==='river'||k==='reservoir'||s>60000||s>9000&&/Reservoir|River|Strait|Lagoon/i.test(a.name??''))this.main.push(a);else if(s>25)this.ponds.push(a)}
+      else if(beachZone(a))bs.push(a)
+    }
+    this.raster(bs)}
   private ctx(w:number,h:number){return sheet2d(w,h)}
-  private path(g:CanvasRenderingContext2D,rings:Pt[][]){g.beginPath();for(const r of rings){r.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()}}
-  private raster(){const b=this.d.bounds,W=b.x1-b.x0,H=b.z1-b.z0;const r=this.cr=W*H>7e6?2:1,w=this.cw=Math.ceil(W/r),h=this.ch=Math.ceil(H/r);
-    const g=sheet2d(w,h,true);g.fillStyle='#000';g.fillRect(0,0,w,h);g.setTransform(1/r,0,0,1/r,-b.x0/r,-b.z0/r);
-    g.fillStyle='#fff';for(const l of this.d.land){this.path(g,[l.poly,...l.holes??[]]);g.fill('evenodd')}g.fillStyle='#000';for(const m of this.main){this.path(g,[m.poly,...m.holes??[]]);g.fill('evenodd')}
-    const px=g.getImageData(0,0,w,h).data,D=new Float32Array(w*h),I=new Float32Array(w*h);let land=false,sea=false;for(let i=0;i<w*h;i++){const p=px[i*4];if(p===255){D[i]=1e4;land=true}else if(p===0){I[i]=1e4;sea=true}else{const v=p/255;D[i]=v*.5;I[i]=(1-v)*.5;land=sea=true}}
-    /* Two sweeps, each cell from the neighbours already done. Nothing is nearer than nought, so those cells are passed over. Without a shore there is nothing to measure. */
-    const s=Math.SQRT2,cham=(A:Float32Array)=>{for(let y=0,i=0;y<h;y++)for(let x=0;x<w;x++,i++){let v=A[i],q;if(v===0)continue;if(x&&(q=A[i-1]+1)<v)v=q;if(y){if((q=A[i-w]+1)<v)v=q;if(x&&(q=A[i-w-1]+s)<v)v=q;if(x<w-1&&(q=A[i-w+1]+s)<v)v=q}A[i]=v}
-      for(let y=h-1,i=w*h-1;y>=0;y--)for(let x=w-1;x>=0;x--,i--){let v=A[i],q;if(v===0)continue;if(x<w-1&&(q=A[i+1]+1)<v)v=q;if(y<h-1){if((q=A[i+w]+1)<v)v=q;if(x<w-1&&(q=A[i+w+1]+s)<v)v=q;if(x&&(q=A[i+w-1]+s)<v)v=q}A[i]=v}};if(land&&sea){cham(D);cham(I)}
-    for(let i=0;i<w*h;i++)D[i]=(D[i]>0?D[i]-.25:-(I[i]-.25))*r;this.coast=D;
+  private path(g:CanvasRenderingContext2D,rings:Pt[][]){
+    g.beginPath();
+    for(let ri=0;ri<rings.length;ri++){const r=rings[ri];if(!r.length)continue;g.moveTo(r[0][0],r[0][1]);for(let i=1;i<r.length;i++)g.lineTo(r[i][0],r[i][1]);g.closePath()}
+  }
+  private raster(bs:Zone[]){const b=this.d.bounds,W=b.x1-b.x0,H=b.z1-b.z0;const r=this.cr=W*H>7e6?2:1,w=this.cw=Math.ceil(W/r),h=this.ch=Math.ceil(H/r);
+    this.invCr=1/r;this.bx0=b.x0;this.bz0=b.z0;this.cw1=w-1;this.ch1=h-1;
+    let g:CanvasRenderingContext2D|null=null;
+    if(!this.d.land.length){this.coastFill=-(1e4-.25)*r}
+    else if(!this.main.length&&this.d.land.length===1&&!this.d.land[0].holes?.length&&isFullRect(this.d.land[0].poly,b.x0,b.z0,b.x0+w*r,b.z0+h*r)){this.coastFill=(1e4-.25)*r}
+    else{
+      g=sheet2d(w,h,true);g.fillStyle='#000';g.fillRect(0,0,w,h);g.setTransform(1/r,0,0,1/r,-b.x0/r,-b.z0/r);
+      g.fillStyle='#fff';for(const l of this.d.land){this.path(g,l.holes?.length?[l.poly,...l.holes]:[l.poly]);g.fill('evenodd')}
+      g.fillStyle='#000';for(const m of this.main){this.path(g,m.holes?.length?[m.poly,...m.holes]:[m.poly]);g.fill('evenodd')}
+      const out=coastChamfer(g.getImageData(0,0,w,h).data,w,h,r);
+      if(typeof out==='number')this.coastFill=out;else this.coast=out
+    }
     // Where the edge is a beach rather than a quay.
     // Most tiles have no sand. A seam may still add it in TileGround.
-    const bs=this.d.areas.filter(beachZone);if(!bs.length)return;
+    if(!bs.length)return;
     this.beach=new Float32Array(w*h);this.shelf=new Uint8Array(w*h);
-    g.setTransform(1,0,0,1,0,0);g.fillStyle='#000';g.fillRect(0,0,w,h);g.setTransform(1/r,0,0,1/r,-b.x0/r,-b.z0/r);g.lineJoin='round';for(const[c,w]of[['#00f',44],['#fff',24]] as [string,number][]){g.fillStyle=g.strokeStyle=c;g.lineWidth=w;for(const a of bs){this.path(g,[a.poly]);g.fill();g.stroke()}}
+    g??=sheet2d(w,h,true);g.setTransform(1,0,0,1,0,0);g.fillStyle='#000';g.fillRect(0,0,w,h);g.setTransform(1/r,0,0,1/r,-b.x0/r,-b.z0/r);g.lineJoin='round';for(const[c,lw]of[['#00f',44],['#fff',24]] as [string,number][]){g.fillStyle=g.strokeStyle=c;g.lineWidth=lw;for(const a of bs){this.path(g,[a.poly]);g.fill();g.stroke()}}
     const q=g.getImageData(0,0,w,h).data;for(let i=0;i<w*h;i++){this.beach[i]=q[i*4]/255;this.shelf[i]=q[i*4+2]}}
-  private samp(A:Float32Array|Uint8Array,x:number,z:number,out:number){const b=this.d.bounds,u=(x-b.x0)/this.cr-.5,v=(z-b.z0)/this.cr-.5,i=Math.floor(u),j=Math.floor(v);if(i<0||j<0||i>=this.cw-1||j>=this.ch-1)return out;const f=u-i,g=v-j,k=j*this.cw+i;return lerp(lerp(A[k],A[k+1],f),lerp(A[k+this.cw],A[k+this.cw+1],f),g)}
-  shore(x:number,z:number){return this.samp(this.coast,x,z,-500)}
+  private samp(A:Float32Array|Uint8Array,x:number,z:number,out:number){const u=(x-this.bx0)*this.invCr-.5,v=(z-this.bz0)*this.invCr-.5;if(u<0||v<0||u>=this.cw1||v>=this.ch1)return out;const i=u|0,j=v|0,f=u-i,g=v-j,cw=this.cw,k=j*cw+i,a=A[k]+(A[k+1]-A[k])*f,b=A[k+cw]+(A[k+cw+1]-A[k+cw])*f;return a+(b-a)*g}
+  shore(x:number,z:number){
+    if(this.coastGrid)return this.samp(this.coastGrid,x,z,-500);
+    const u=(x-this.bx0)*this.invCr-.5,v=(z-this.bz0)*this.invCr-.5;
+    if(u<0||v<0||u>=this.cw1||v>=this.ch1)return -500;
+    return Number.isNaN(u+v)?NaN:this.coastFill
+  }
   isBeach(x:number,z:number){return this.beach?this.samp(this.beach,x,z,0):0}
   /** Terrain height everywhere, continuing under water at quays (the shader cuts it away there). */
   height(x:number,z:number){let y=landHeight(this.t,x,z);const bh=this.isBeach(x,z);if(bh>.01){const d=this.shore(x,z);y=lerp(y,Math.min(y,clamp(d*.06,-5,.9)+clamp((d-15)*.04,0,1.4)),smooth(0,.8,bh))}

@@ -13,7 +13,7 @@ export type AreaId='marinabay'|'raffles'|'vivocity'|'sentosa'|'labrador'|'eastco
 /** A road under a building. Absolute ceiling elevation, support rings with
  * inward-facing passage edges indexed by start vertex, and open facade spans. */
 export interface Passage{y:number;glassTop?:number;lower:{poly:Pt[];inside:number[]}[];mouths:[Pt,Pt][]}
-export interface Building{passage?:Passage;id:string;name?:string;kind:string;poly:Pt[];holes?:Pt[][];h:number;minH:number;/** The height the map gave, where a rule has put another in its place. */was?:number;levels?:number;hSource:string;roofShape?:string;roofH?:number;colour?:string;material?:string;part?:boolean;parent?:string;/** Drawn from its parts. The outline itself is not drawn. */ partsOnly?:boolean;/** What sort of building it is, for its facade. See docs/island-data.md. */f?:string}
+export interface Building{passage?:Passage;id:string;name?:string;kind:string;poly:Pt[];holes?:Pt[][];h:number;minH:number;/** The height the map gave, where a rule has put another in its place. */was?:number;levels?:number;hSource:string;roofShape?:string;roofH?:number;colour?:string;material?:string;part?:boolean;parent?:string;/** Drawn from its parts. The outline itself is not drawn. */ partsOnly?:boolean;/** What sort of building it is, for its facade. See docs/island-data.md. */f?:string;/** Graded ground height at the footprint centroid, baked at build time for distant rooftops. */mastBase?:number}
 export interface Road{id:string;name?:string;cls:string;pts:Pt[];width:number;lanes?:number;oneway?:boolean;bridge?:boolean;tunnel?:boolean;layer?:number;surface?:string;covered?:boolean;deckTint?:number;/** Colour of vertical pickets in place of horizontal rails. */pickets?:number;/** Require headroom below this slab when walking at ground level. */solidDeck?:boolean;/** Support wheels on the outside corners of a curved road deck. */pavedBends?:boolean;/** A low walk on posts or afloat, see src/island/walks.ts. */ walk?:number;/** Deck height at each point, metres, for bridges. */y?:number[]}
 export interface Zone{id:string;kind:string;name?:string;poly:Pt[];holes?:Pt[][];sourceArea?:number;inlandSand?:boolean}
 export interface Line{id:string;kind:string;name?:string;pts:Pt[];layer?:number;bridge?:boolean;tunnel?:boolean}
@@ -57,6 +57,10 @@ export interface AreaModule{
   /** Trees the region plants by itself, inside this area's bounds: return false to keep a spot clear for your own planting or a view.
       `why` is road (rows along streets), park (scattered) or wood (closed forest). Default: all of them. */
   wild?(x:number,z:number,why:'road'|'park'|'wood'):boolean;
+  /** Extra terrain tiles (`[i,j]`) outside `bounds` whose ground or shore heights `build()` reads. */
+  groundTiles?:readonly [number,number][];
+  /** Fetch the module without building it or touching the world. */
+  preload?():Promise<unknown>;
   build(ctx:Ctx):Promise<void>|void;
 }
 export type GroundKind='asphalt'|'paving'|'granite'|'grass'|'sand'|'timber'|'concrete'|'soil'|'path'|/** Town ground the map says nothing about: the satellite picture decides. */'open'|'none';
@@ -64,6 +68,7 @@ export interface FacadeSpec{style:'glass'|'grid'|'bands'|'punched'|'shophouse'|'
 
 /** What an area's build() gets. Add meshes to `root`, or better, to `batch`, which merges by material. */
 export interface Ctx{
+  /** Hand-built area data. Production includes the waterfront, skyline and Garden paths. */
   id:string;root:T.Group;data:Omit<RegionData,'points'|'lines'>;world:World;env:Env;batch:Batcher;kit:Kit;places:Place[];
   /** Runs every frame while the area is near. */
   onUpdate(fn:(dt:number,t:number,player:T.Vector3)=>void):void;

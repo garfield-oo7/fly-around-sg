@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type {Ctx,FacadeSpec,Pt,V3} from '../../../core/types';
-import {facadeGeo,facadeMaterial,specFor,type Facade} from '../../../kit/buildings';import {styleId} from '../../../kit/facepen';import {centroid,area as ringArea,lerp,clamp} from '../../../core/geo';import {crane} from '../../marinabay/west/north';import {floodMat,lit} from '../../marinabay/west/util';
+import {facadeGeo,facadeMaterial,specFor,type Facade} from '../../../kit/buildings';import {styleId} from '../../../kit/facepen';import {centroid,area as ringArea,lerp,clamp} from '../../../core/geo';import {crane} from '../../marinabay/west/north';import {floodMat,lit} from '../../marinabay/west/util';import {mastAnchor} from './masts';
 /* The skyline across the bay. The map already has the true plan and height of every tower, often part by part, so the shared
    generator draws the masses. This file gives each one its real colour, window rhythm and night signature, and models the few crowns the map can't describe. Marina Bay and Raffles Place share it. */
 type F=Partial<FacadeSpec>;
@@ -68,4 +68,12 @@ export function buildTowers(c:Ctx){const B=c.batch,m=facadeMaterial(),S=floodMat
   // CapitaSpring's planted gaps: four floors of trees behind the fins, a third of the way up.
   {const b=by.get('w1157548672');if(b){const[x,z]=centroid(b.poly);for(let l=0;l<4;l++)for(const p of b.poly.flatMap((p,i)=>{const q=b.poly[(i+1)%b.poly.length],n=Math.hypot(q[0]-p[0],q[1]-p[1])/5|0;return Array.from({length:n},(_,k)=>[p[0]+(q[0]-p[0])*(k+.5)/n,p[1]+(q[1]-p[1])*(k+.5)/n] as Pt)})){const y=c.ground(x,z)+100+l*9;B.add(new T.IcosahedronGeometry(2.5,1),'rock',[0x35531f,0x456a2a,0x2c4720][l%3],{x:p[0]*.99+x*.01,y:y+Math.sin(p[0])*1.2,z:p[1]*.99+z*.01,s:[1,.9,1]})}}}
   // Masts and red aviation lights on everything tall.
-  for(const b of c.data.buildings){if(b.part||b.h<150||b.poly.length<3)continue;const[x,z]=centroid(b.poly);if(x>-230&&z<500)continue;const y=c.ground(x,z)+b.h;B.cyl(.22,.08,9,'metal',0x8d9294,{x,y,z},6);B.add(new T.SphereGeometry(.55,8,6),'emissive',0xff2a1a,{x,y:y+9,z},{cast:false})}}
+  // Some of the skyline is beyond the tiles needed to build this area.
+  // Use its final grade even when the adjacent street is still on its way.
+  for(const b of c.data.buildings){
+    const p=mastAnchor(b);if(!p)continue;
+    const[x,z]=p,y=(b.mastBase??c.ground(x,z))+b.h;
+    B.cyl(.22,.08,9,'metal',0x8d9294,{x,y,z},6);
+    B.add(new T.SphereGeometry(.55,8,6),'emissive',0xff2a1a,{x,y:y+9,z},{cast:false})
+  }
+}

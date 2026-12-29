@@ -1,4 +1,5 @@
-import {at} from '../../core/at'
+import {isPacket,unpack} from '../../island/packet'
+import {at,packedMap} from '../../core/at'
 import type {Island} from '../../island/island'
 import {unzip,unpackFile,type RawTile} from '../../island/format'
 
@@ -106,13 +107,34 @@ function chart(t:RawTile){
 export function cartography(region:Island){
   const cache=new Map<string,ReturnType<typeof chart>>()
   const retry=new Map<string,number>()
-  let pending='',revision=0
+  let pending='',revision=0,packets=packedMap
+
+  // When the map gets there first, use the same URL as the street worker.
+  // A later flight over the tile can use the browser's versioned cache.
+  async function read(key:string):Promise<RawTile>{
+    const packed=region.tiles.get(key)?.base?.packed
+    if(packed){
+      const data=await unpackFile(packed),bytes=new Uint8Array(data)
+      return isPacket(bytes)?unpack(bytes).raw:JSON.parse(new TextDecoder().decode(data))
+    }
+    if(packets){
+      try{
+        const r=await fetch(at('/island/t2/'+key+'.gz'),{priority:'low'})
+        if(r.status===404||r.status===410)packets=false
+        const {raw}=unpack(new Uint8Array(await unzip(r)))
+        if(raw.i+'_'+raw.j===key)return raw
+      }catch{ /* A missing or damaged packet still has its source tile. */ }
+    }
+    const data=await fetch(at('/island/t/'+key+'.gz'),{priority:'low'}).then(unzip)
+    return JSON.parse(new TextDecoder().decode(data))
+  }
+
   async function load(key:string){
     pending=key
     try{
-      const packed=region.tiles.get(key)?.base?.packed
-      const data=await (packed?unpackFile(packed):fetch(at('/island/t/'+key+'.gz'),{priority:'low'}).then(unzip))
-      const tile=chart(JSON.parse(new TextDecoder().decode(data)))
+      const raw=await read(key)
+      if(raw.i+'_'+raw.j!==key)throw new Error('Wrong map tile')
+      const tile=chart(raw)
       if(cache.size>=64){
         const oldest=cache.keys().next().value!
         cache.get(oldest)!.release()

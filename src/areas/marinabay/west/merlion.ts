@@ -9,9 +9,16 @@ type Row=[number,number,number,number];
 const BODY:Row[]=[[-.1,-.1,1.35,.9],[.5,-.25,1.3,1.02],[1.3,-.62,1.02,1.03],[2.2,-.62,1.06,1.02],[3.2,-.45,1.24,1.02],[4.2,-.35,1.32,1.04],[5.2,-.3,1.3,1.08],[6.2,-.45,1.12,1.08],[7,-.5,1.02,1.02]];
 const TAIL:Row[]=[[.45,.35,.6,.8],[.62,.95,.5,.72],[1.1,1.17,.42,.62],[1.7,1.13,.36,.56],[2.25,1.1,.27,.5],[3,1.13,.2,.44],[3.7,1.22,.17,.44],[4.3,1.42,.16,.42],[4.65,1.68,.15,.36],[4.82,1.86,.13,.26]];
 const row=(t:Row[],v:number)=>{let i=1;while(i<t.length-1&&t[i][0]<v)i++;const a=t[i-1],b=t[i],k=clamp((v-a[0])/(b[0]-a[0]),0,1),s=k*k*(3-2*k);return[lerp(a[1],b[1],s),lerp(a[2],b[2],s),lerp(a[3],b[3],s)]};
-const loft=(t:Row[],u:number,v:number,w:number)=>{const[c,a,b]=row(t,v),d=(Math.hypot((u-c)/a,w/b)-1)*Math.min(a,b),lo=t[0][0]-v,hi=v-t[t.length-1][0];return Math.max(d,lo,hi)};
-const tail=(u:number,v:number,w:number)=>loft(TAIL,u,v,w);
-function field(u:number,v:number,w0:number){const w=Math.abs(w0);let d=loft(BODY,u,v,w);
+// The surface sampler visits a row of the same cross-section at a time.
+function loft(t:Row[]){
+  let height=NaN,c=0,a=0,b=0;
+  return (u:number,v:number,w:number)=>{
+    if(v!==height){[c,a,b]=row(t,v);height=v}
+    return Math.max((Math.hypot((u-c)/a,w/b)-1)*Math.min(a,b),t[0][0]-v,v-t[t.length-1][0])
+  }
+}
+const body=loft(BODY),tail=loft(TAIL);
+function field(u:number,v:number,w0:number){const w=Math.abs(w0);let d=body(u,v,w);
   if(v<5.4){let t=tail(u,v,w);t=smin(t,ell(u,v,w,1.32,4.42,.27,.17,.42,.2),.12);d=smin(d,t,.16);
     // The web of fins between body and tail, set back from both, with the round hole through it.
     d=smin(d,ell(u,v,w,.5,2.75,0,.95,1.2,.62),.14);
@@ -55,7 +62,29 @@ function lock(a0:number,a1:number,b0:number,b1:number,rise:number,lift:number,si
   // The cut end folds back under.
   const last=rows[nb],mid=(a0+a1)/2,n=hairN(clamp(mid,.012,.988),clamp(b1,.02,.98));rows.push(last.map(p=>[p[0]-n.x*.02,p[1]-.035,p[2]-n.z*.02*side] as V3));rows.push(last.map(p=>[p[0]-n.x*(.26+lift),p[1]+.05,p[2]-n.z*(.26+lift)*side] as V3));
   return skin(rows)}
-const crisp=(g:T.BufferGeometry,angle=.7)=>{const q=g.toNonIndexed();q.computeVertexNormals();const p=q.attributes.position,n=q.attributes.normal,m=new Map<string,number[]>(),key=(i:number)=>[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v*2000)).join();for(let i=0;i<p.count;i++){const k=key(i);(m.get(k)??m.set(k,[]).get(k)!).push(i)}const out=new Float32Array(p.count*3),c=Math.cos(angle);for(const l of m.values())for(const i of l){let x=0,y=0,z=0;for(const j of l)if(n.getX(i)*n.getX(j)+n.getY(i)*n.getY(j)+n.getZ(i)*n.getZ(j)>c){x+=n.getX(j);y+=n.getY(j);z+=n.getZ(j)}const w=Math.hypot(x,y,z)||1;out.set([x/w,y/w,z/w],i*3)}q.setAttribute('normal',new T.BufferAttribute(out,3));return q};
+const crisp=(g:T.BufferGeometry,angle=.7)=>{
+  const q=g.toNonIndexed();
+  q.computeVertexNormals();
+  const p=q.attributes.position,n=q.attributes.normal,m=new Map<number,number[]>();
+  // Each local coordinate fits a signed 16-bit field at 0.5 mm precision.
+  // Keep faces in insertion order so normal sums round the same way.
+  const key=(v:number)=>Math.round(v*2000)+32768;
+  for(let i=0;i<p.count;i++){
+    const k=(key(p.getX(i))*65536+key(p.getY(i)))*65536+key(p.getZ(i));
+    const group=m.get(k);
+    if(group)group.push(i);else m.set(k,[i])
+  }
+  const out=new Float32Array(p.count*3),c=Math.cos(angle);
+  for(const group of m.values())for(const i of group){
+    let x=0,y=0,z=0;
+    for(const j of group)if(n.getX(i)*n.getX(j)+n.getY(i)*n.getY(j)+n.getZ(i)*n.getZ(j)>c){
+      x+=n.getX(j);y+=n.getY(j);z+=n.getZ(j)
+    }
+    const w=Math.hypot(x,y,z)||1;
+    out[3*i]=x/w;out[3*i+1]=y/w;out[3*i+2]=z/w
+  }
+  q.setAttribute('normal',new T.BufferAttribute(out,3));return q
+};
 /** A thick fan scale, hinge at the origin, opening along -y, standing out along +z. */
 function fan(w:number,h:number){const N=LOD?8:14,g:V3[][]=[[],[],[],[]];for(let i=0;i<=N;i++){const t=i/N*2-1,c=Math.cos(t*1.38),x=Math.sin(t*1.38)*w/2,y=-h*(.28+.72*c),rib=i%2?.0:.024,sc=1+(i%2?0:.035);g[0].push([x*.2,.04,-.05]);g[1].push([x*.62,y*.5,.05+rib*.5]);g[2].push([x*sc,y*sc,.085+rib]);g[3].push([x*.96,y*.94,-.08])}return crisp(skin(g),.5)}
 const PAL={skin:0xf3f0e7,shade:0xc6c3b8};
@@ -82,9 +111,10 @@ export function figure(res=.07){const had=baked.get(res);if(had)return had;LOD=r
     for(const[u,v,w,l,r]of[[1.52,6.67,.27,-.17,.075],[1.63,6.67,.09,-.07,.075],[1.34,6.63,.36,-.06,.09],[1.4,6.11,.24,.17,.07],[1.46,6.1,.09,.06,.07],[1.2,6.1,.34,.06,.09]]){const c=new T.ConeGeometry(r,Math.abs(l),7);if(l<0)c.rotateX(Math.PI);put(c.translate(w*s,v+l/2,-u))}}
   // Scales. Each row hangs over the one below it on the body; on the curled tail they climb.
   const P=new T.Vector3(),nrm=(u:number,v:number,w:number)=>{const e=u>.5?.16:.05;return new T.Vector3(field(u+e,v,w)-field(u-e,v,w),field(u,v+e,w)-field(u,v-e,w),field(u,v,w+e)-field(u,v,w-e)).normalize()};
-  const lay=(cu:number,v:number,a:number,W:number,H:number,up:boolean,keep:(u:number,v:number,w:number)=>boolean)=>{const du=Math.cos(a),dw=Math.sin(a);let r=2.6;for(let i=0;i<40;i++){const d=field(cu+du*r,v,dw*r);if(d<.004)break;r-=d*.85;if(r<.05)return}const u=cu+du*r,w=dw*r;if(!keep(u,v,w))return;const n=nrm(u,v,w),t=new T.Vector3(0,up?-1:1,0).addScaledVector(n,-(up?-1:1)*n.y).normalize(),s=new T.Vector3().crossVectors(t,n);P.set(u,v,w);const m=new T.Matrix4().makeBasis(s,t,n);m.setPosition(P);put(flip(fan(W,H).applyMatrix4(m)))};
-  for(let j=0;j<20;j++){const v=.34+j*.238,n=16;for(let i=0;i<n;i++){const a=(i+(j%2)*.5)/n*6.283;lay(-.5,v,a,.55,.4,false,(u,y,w)=>u<(y<.75?.62:y<1.1?.1:y<2.4?-.36+.1*(y-1.1):-.36+.5*smooth(2.4,3.3,y))&&y<4.75&&(y<3.9||u<.1&&u>-1.1||false))}}
-  for(let j=0;j<10;j++){const v=.0+j*.2,n=11;for(let i=0;i<n;i++){const a=(i+(j%2)*.5)/n*6.283;lay(1.0,v,a,.46,.3,true,(u,y)=>u>(y<.6?.55:.84)&&y<2.15)}}
+  const bodyScale=fan(.55,.4),tailScale=fan(.46,.3);
+  const lay=(cu:number,v:number,a:number,scale:T.BufferGeometry,up:boolean,keep:(u:number,v:number,w:number)=>boolean)=>{const du=Math.cos(a),dw=Math.sin(a);let r=2.6;for(let i=0;i<40;i++){const d=field(cu+du*r,v,dw*r);if(d<.004)break;r-=d*.85;if(r<.05)return}const u=cu+du*r,w=dw*r;if(!keep(u,v,w))return;const n=nrm(u,v,w),t=new T.Vector3(0,up?-1:1,0).addScaledVector(n,-(up?-1:1)*n.y).normalize(),s=new T.Vector3().crossVectors(t,n);P.set(u,v,w);const m=new T.Matrix4().makeBasis(s,t,n);m.setPosition(P);put(flip(scale.clone().applyMatrix4(m)))};
+  for(let j=0;j<20;j++){const v=.34+j*.238,n=16;for(let i=0;i<n;i++){const a=(i+(j%2)*.5)/n*6.283;lay(-.5,v,a,bodyScale,false,(u,y,w)=>u<(y<.75?.62:y<1.1?.1:y<2.4?-.36+.1*(y-1.1):-.36+.5*smooth(2.4,3.3,y))&&y<4.75&&(y<3.9||u<.1&&u>-1.1||false))}}
+  for(let j=0;j<10;j++){const v=.0+j*.2,n=11;for(let i=0;i<n;i++){const a=(i+(j%2)*.5)/n*6.283;lay(1.0,v,a,tailScale,true,(u,y)=>u>(y<.6?.55:.84)&&y<2.15)}}
   // Fins that sweep round the hole and up under the mane.
   for(const s of[1,-1])for(const[p,r]of[[[[.62,1.98],[.34,2.42],[-.02,2.52],[-.32,2.28],[-.4,1.85],[-.28,1.42]],.15],[[[.6,1.92],[.34,2.12],[.06,2.08],[-.12,1.82],[-.16,1.42],[-.02,1.05]],.12],[[[.72,2.05],[.5,2.7],[.2,3.1],[-.1,3.3],[-.2,3.6]],.13],[[[.8,2.05],[.68,2.8],[.5,3.4],[.38,3.75]],.12],[[[.9,2.05],[.9,2.9],[.86,3.7]],.1]] as [number[][],number][]){
     const q=curve(p.map(([u,v])=>[u,v,0] as V3),16);const rows=q.map(([u,v],k)=>{let w=1.6;for(let i=0;i<30;i++){const d=field(u,v,w);if(d<.004)break;w-=d*.85}const f=q[Math.min(16,k+1)],g=q[Math.max(0,k-1)],l=Math.hypot(f[0]-g[0],f[1]-g[1])||1,nu=-(f[1]-g[1])/l,nv=(f[0]-g[0])/l,R=r*(.35+.65*Math.sin(Math.PI*clamp(k/16*.9+.1,0,1)));return[[-1,-.1],[-.85,.05],[0,.12],[.8,.17],[1,-.1]].map(([a,h])=>[u+nu*a*R,v+nv*a*R,(w+h*(R/r+.2))*s] as V3)});put(flip(crisp(skin(rows))))}

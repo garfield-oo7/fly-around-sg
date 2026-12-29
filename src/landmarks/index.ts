@@ -5,6 +5,7 @@ import type {AreaModule,Ctx,Shot} from '../core/types';
     buildings it stands in for in `replaces`. They are built one at a time as they come within about 3 km, and stay visible to 5 km.
     `r` is half the box that must be loaded first, `clear` the radius kept free of wild trees. */
 export const lm=(id:string,name:string,x:number,z:number,r:number|[number,number],replaces:string[],load:()=>Promise<{build(c:Ctx):void|Promise<void>}>,o:{clear?:number;/** No wild trees within `w` metres of this line. */lane?:{p:[number,number][];w:number};shots?:Shot[];/** Small things: metres from which it is built. */near?:number}={}):AreaModule=>{const[a0,b0]=typeof r==='number'?[r,r]:r;return{id:'lm-'+id,name,region:'downtown',bounds:{x0:x-a0,z0:z-b0,x1:x+a0,z1:z+b0},spawn:{x,z:z+b0+20,heading:0},routes:[],shots:o.shots??[],landmarks:[{id,name,x,z,r:Math.max(a0,b0),blurb:''}],npcs:[],replaces,near:o.near,
+  preload:load,
   wild:(a,b)=>Math.hypot(a-x,b-z)>(o.clear??0)&&!(o.lane&&o.lane.p.some((p,i,l)=>{const q=l[i+1];if(!q)return false;const u=q[0]-p[0],v=q[1]-p[1],t=Math.max(0,Math.min(1,((a-p[0])*u+(b-p[1])*v)/(u*u+v*v)));return Math.hypot(a-p[0]-u*t,b-p[1]-v*t)<o.lane!.w})),build:async c=>{const m=await load(),t=performance.now();const w=m.build(c);await w;performance.measure("model "+id,{start:t})}}};
 export const LANDMARKS:AreaModule[]=[
   lm('jewel','Jewel Changi Airport',14893,-8314,112,['w744520551','w744528858','w743758480','w743758495'],()=>import('./jewel'),{clear:108}),

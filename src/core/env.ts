@@ -1,20 +1,16 @@
 import * as T from 'three';
 import {LEVEL,PHONE,SAMPLES,pic as small} from './level';import {tight} from './tight';import {SunLight} from 'three/addons/lights/SunLight.js';
 import {clamp,lerp,smooth} from './geo';
-import {Forge} from './forge';import './skylight';import {sgDay,sgHour,sunAt,moonAt,noon,weekday,homes,offices,shops,food,traffic} from './day';import {glowUniforms,GLOW_PARS} from './glow';
+import {Forge} from './forge';import {installSkylight} from './skylight';import {sgDay,sgHour,sunAt,moonAt,noon,weekday,homes,offices,shops,food,traffic} from './day';import {glowUniforms,GLOW_PARS} from './glow';
 /** Shared by every custom shader. Same objects everywhere, so one write reaches all of them. */
 export const uniforms={...glowUniforms,
   uTime:{value:0},uNight:{value:0},uWet:{value:0},
   uSun:{value:new T.Vector3(.4,.7,.3)},/** Direction of the moon, and how much light it gives: its phase, less what the air near the horizon takes. */uMoon:{value:new T.Vector4(0,-1,0,0)},/** How much of the city is awake, 0 to 1, from day.ts: flats with a light on, office floors, shops, places to eat. */uLife:{value:new T.Vector4(.6,.7,1,1)},uSunCol:{value:new T.Color()},uHaze:{value:new T.Color()},uHazeSun:{value:new T.Color()},
   uZenith:{value:new T.Color()},uHazeD:{value:.00042},uWind:{value:new T.Vector2(1,.4)},uSkA:{value:null as T.Texture|null},uSkB:{value:null as T.Texture|null},/** x from picture A to B, y brightness, z sun disc. */uSkM:{value:new T.Vector4()},uSkT:{value:new T.Vector3(1,1,1)},uPlayer:{value:new T.Vector3()}};
-// Haze replaces three's fog in every material: denser near sea level, warmer towards the sun.
-T.ShaderChunk.fog_pars_vertex=`#ifdef USE_FOG\nvarying vec3 vFogW;\n#endif`;
-T.ShaderChunk.fog_vertex=`#ifdef USE_FOG\n{vec4 fq=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nfq=instanceMatrix*fq;\n#endif\nvFogW=(modelMatrix*fq).xyz;}\n#endif`;
 /* The haze is a layer: even up to 500 m, thinning out above. How much of it a line of sight crosses, against the same length at sea level:
    1 for everything seen from below 500 m, about a tenth for the ground seen from 15 km up, so the whole island shows from the air. */
 export const AIR_GLSL=`float sgCol(float y){return y<500.?y:500.+430.*(1.-exp((500.-y)/430.));}
 float sgAir(float a,float b){if(max(a,b)<500.)return 1.;float d=a-b;return abs(d)<1.?exp(min(0.,(500.-a)/430.)):(sgCol(a)-sgCol(b))/d;}`;
-T.ShaderChunk.fog_pars_fragment=`#ifdef USE_FOG\nuniform vec3 fogColor;uniform float fogDensity;varying vec3 vFogW;\n${GLOW_PARS}\n${AIR_GLSL}\n#endif`;
 export const HAZE_GLSL=AIR_GLSL+`vec3 sgHaze(vec3 col,vec3 w,vec3 hz,vec3 hs,vec3 sd,float dens){vec3 v=w-cameraPosition;float d=length(v);vec3 r=v/max(d,1e-3);float h=max(w.y,0.);float a=1.-exp(-d*dens*mix(1.,.55,smoothstep(0.,260.,h))*sgAir(cameraPosition.y,h));float s=pow(max(dot(r,sd),0.),6.);return mix(col,mix(hz,hs,s*.7),a);}`;
 const got=new Map<string,Promise<void>>(),pics=new Map<string,T.Texture>();
 /** Phones decode the skies smaller, and give the decoded picture back once the card has it. */const SIZE=PHONE&&LEVEL.sky>0?{resizeWidth:LEVEL.sky,resizeHeight:LEVEL.sky>>2}:{};
@@ -52,7 +48,8 @@ export class Env{
   /** 0 by day, 1 at night. */ night=0;exposure=1;/** Longer exposure at night from high up, as photographers use there. */ longer=1.4;private exposed=1;private envI=1;private sunI=1;private hemiI=.2;
   /** No picture of the sky could be had. */ private bare=false;
   private pm:T.PMREMGenerator;private envRT?:T.WebGLRenderTarget;private envScene=new T.Scene();private lastEnv=-99;private stars:T.Points;private skyMat=new T.ShaderMaterial({vertexShader:SKY_VS,fragmentShader:SKY_FS,side:T.BackSide,depthWrite:false,fog:false,toneMapped:false,uniforms});private sky=new T.Mesh(new T.IcosahedronGeometry(1,3),this.skyMat);
-  constructor(readonly r:T.WebGLRenderer,readonly scene:T.Scene){
+  constructor(readonly r:T.WebGLRenderer,readonly scene:T.Scene,start?:{day?:number;hour?:number}){
+    installHaze();
     this.sky.scale.setScalar(50000);this.sky.frustumCulled=false;this.sky.renderOrder=-10;scene.add(this.sky);
     const e=new T.Mesh(this.sky.geometry,this.skyMat);e.scale.setScalar(1000);this.envScene.add(e);
     const gnd=new T.Mesh(new T.CircleGeometry(900,24).rotateX(-Math.PI/2),new T.MeshBasicMaterial({color:0x5a5b5a,fog:false}));gnd.position.y=-12;gnd.name='g';this.envScene.add(gnd);
@@ -63,7 +60,10 @@ export class Env{
     const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));this.stars=new T.Points(g,new T.PointsMaterial({color:0xcdd8ff,size:1.6,sizeAttenuation:false,transparent:true,opacity:0,fog:false,depthWrite:false}));this.stars.frustumCulled=false;scene.add(this.stars);
     // Until the sky's picture is here there is nothing to mirror. A blank of the same shape, down to the number of its sizes, stands in, so that surfaces get their final shaders at once.
     {const t=new T.WebGLCubeRenderTarget(256,{type:T.HalfFloatType}).texture;for(let l=256;l>=8;l>>=1)(t.mipmaps as any[]).push({width:l,height:l});(t as any).isPMREMTexture=true;scene.environment=t}
-    this.apply(true)}
+    // Fetch only the skies for the opening view, including a shared link.
+    if(start?.day!==undefined)this.day=start.day;
+    if(start?.hour!==undefined)this.set(start.hour);
+    else this.apply(true)}
   /** Builds shaders ahead of the first draw. */ forge!:Forge;/** The shadow map is drawn for every picture, or for every second or third on a slow device. */ every=LEVEL.shadowEvery;/** Starts so that the first picture has its shadows. */private turn=-1;
   /** Look at another hour of today. `now` goes back to the clock. */
   set(hour:number){this.live=false;this.to(hour)}
@@ -103,7 +103,7 @@ export class Env{
     /* Sharp shadows reach 420 m. From 480 m up only tower tops are that close, and the wide height map shades those well enough, so they fade out on the way there. */const q=(this.sun as any).shadow,near=y<480;q.autoUpdate=near&&++this.turn%this.every===0;if(!near)this.turn=-1;q.intensity=1-smooth(420,480,y);this.u.uTime.value+=dt;{const c=this.u.uCloud.value,t=this.u.uTime.value;const o=glowUniforms.uCloudO.value.set(t*4.2+CL[0],t*1.6+CL[1]),s=this.u.uSun.value,k=1500/Math.max(.18,s.y);c.x=o.x+s.x*k;c.y=o.y+s.z*k}this.sky.position.copy(cam.position);this.stars.position.copy(cam.position)}
 }
 /** Patches every material that uses fog with the shared haze uniforms. Called once per new material through onBeforeRender. */
-T.ShaderChunk.fog_fragment=`#ifdef USE_FOG\n{vec3 v=vFogW-cameraPosition;float d=length(v);vec3 r=v/max(d,1e-3);float a=1.-exp(-d*fogDensity*mix(1.,.5,smoothstep(0.,260.,vFogW.y))*sgAir(cameraPosition.y,max(vFogW.y,0.)));vec3 hz=fogColor;
+export const FOG_FRAGMENT=`#ifdef USE_FOG\n{vec3 v=vFogW-cameraPosition;float d=length(v);vec3 r=v/max(d,1e-3);float a=1.-exp(-d*fogDensity*mix(1.,.5,smoothstep(0.,260.,vFogW.y))*sgAir(cameraPosition.y,max(vFogW.y,0.)));vec3 hz=fogColor;
   #if defined(STANDARD) && NUM_SUN_LIGHTS > 0
   float s=pow(max(dot(r,normalize((vec4(sunLights[0].direction,0.)*viewMatrix).xyz)),0.),6.);hz=mix(fogColor,fogColor*.6+sunLights[0].color*.18,s*.55);
   #endif
@@ -115,4 +115,17 @@ T.ShaderChunk.fog_fragment=`#ifdef USE_FOG\n{vec3 v=vFogW-cameraPosition;float d
   if(cameraPosition.y>3500.){float up=smoothstep(3500.,14000.,cameraPosition.y)*(1.-uNightK);float l=dot(gl_FragColor.rgb,vec3(.3,.6,.1));gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(vec3(l),gl_FragColor.rgb,.92)*1.05+fogColor*vec3(.040,.034,.030),up);}
   #endif
   gl_FragColor.rgb=mix(gl_FragColor.rgb,hz,a);}\n#endif`;
+// Workers build geometry with the same material definitions but never
+// compile a program. Only the first renderer needs the shared shader code.
+let installed=false;
+function installHaze(){
+  if(installed)return;
+  installSkylight();
+  // Haze replaces three's fog in every material: denser near sea level, warmer towards the sun.
+  T.ShaderChunk.fog_pars_vertex=`#ifdef USE_FOG\nvarying vec3 vFogW;\n#endif`;
+  T.ShaderChunk.fog_vertex=`#ifdef USE_FOG\n{vec4 fq=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nfq=instanceMatrix*fq;\n#endif\nvFogW=(modelMatrix*fq).xyz;}\n#endif`;
+  T.ShaderChunk.fog_pars_fragment=`#ifdef USE_FOG\nuniform vec3 fogColor;uniform float fogDensity;varying vec3 vFogW;\n${GLOW_PARS}\n${AIR_GLSL}\n#endif`;
+  T.ShaderChunk.fog_fragment=FOG_FRAGMENT;
+  installed=true
+}
 export {clamp};

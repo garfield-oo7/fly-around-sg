@@ -6,7 +6,15 @@ const M=MAP.sentosa;
 const free=(x:number,z:number,d=2)=>!M.ways.some(w=>!w.b&&w.p.some((q,i)=>i>0&&Math.abs(q[0]-x)<90&&segDist(x,z,w.p[i-1],q)<d));
 /** Palms on the sand and just behind it, denser away from the water, and a tide line of twigs. */
 function grove(S:Shore,ring:Pt[],n:number,o:{keep?:(x:number,z:number)=>boolean;drift?:number}={}){const r=S.r,c=S.c,xs=ring.map(p=>p[0]),zs=ring.map(p=>p[1]),x0=Math.min(...xs)-16,x1=Math.max(...xs)+16,z0=Math.min(...zs)-16,z1=Math.max(...zs)+16,put:Pt[]=[];let k=0,dr=0;
-  for(let i=0;i<n*40&&(k<n||dr<(o.drift??0));i++){const x=lin(x0,x1,r()),z=lin(z0,z1,r()),d=S.shore(x,z);if(d>2.5&&d<4.5&&dr<(o.drift??0)&&inPoly(x,z,ring)){dr++;S.drift(x,z,.5+r()*2.2,r()*6.3);continue}if(k>=n||d<9||!sentosaHand(x,z)||(o.keep&&!o.keep(x,z))||r()>.12+d*d/900||!free(x,z)||put.some(q=>dist(q,[x,z])<2.6)||c.world.blocked(x,z,c.ground(x,z),1.4))continue;put.push([x,z]);k++;const u=r();c.kit.veg.add(u<.9?'coconut':'seaalmond',x,z,{h:u<.9?8+r()*7.5:6+r()*3})}}
+  for(let i=0;i<n*40&&(k<n||dr<(o.drift??0));i++){
+    const x=lin(x0,x1,r()),z=lin(z0,z1,r());
+    const drift=dr<(o.drift??0)&&inPoly(x,z,ring),plant=k<n&&sentosaHand(x,z)&&(!o.keep||o.keep(x,z));
+    if(!drift&&!plant)continue;
+    const d=S.shore(x,z);
+    if(drift&&d>2.5&&d<4.5){dr++;S.drift(x,z,.5+r()*2.2,r()*6.3);continue}
+    if(!plant||d<9||r()>.12+d*d/900||!free(x,z)||put.some(q=>dist(q,[x,z])<2.6)||c.world.blocked(x,z,c.ground(x,z),1.4))continue;
+    put.push([x,z]);k++;const u=r();c.kit.veg.add(u<.9?'coconut':'seaalmond',x,z,{h:u<.9?8+r()*7.5:6+r()*3})
+  }}
 const sentosaHand=(x:number,z:number)=>!sentosaWild(x,z);
 /** Two sunbeds under a parasol, in rows facing the sea. */
 function beds(S:Shore,at:Pt,h:number,n:number,rows:number,col:number){for(let j=0;j<rows;j++)for(let i=0;i<n;i++){const u=(i-(n-1)/2)*3.6,v=-j*3.8,x=at[0]+Math.cos(h)*u+Math.sin(h)*v,z=at[1]+Math.sin(h)*u-Math.cos(h)*v;if(S.shore(x,z)<4)continue;const y=S.g(x,z),q=(a:number,t:number,b:number):V3=>S.P(x+Math.cos(h)*a+Math.sin(h)*b,y+t,z+Math.sin(h)*a-Math.cos(h)*b);

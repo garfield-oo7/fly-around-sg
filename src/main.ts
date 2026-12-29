@@ -1,3 +1,4 @@
+import {startOpening,cancelOpening} from './island/opening';
 import './core/quick';
 import {MapConnectionError} from './island/connection';
 import {initBoot,mark} from './core/boot';import {Game} from './core/game';import {hint,prepareControls} from './ui/hint';
@@ -16,7 +17,9 @@ async function start(){mark('boot');const g=new Game(document.getElementById('vi
     void g.region?.after('ground').then(()=>prepareControls()).catch(()=>{});
   }
   await started}
+startOpening();
 start().catch(e=>{
+  cancelOpening();
   if(e instanceof MapConnectionError)mark('offline');
   console.error(e);
   load.textContent=e instanceof MapConnectionError

@@ -1,5 +1,5 @@
 import {beforePixels} from '../core/forge';
-import * as T from 'three';import {at} from '../core/at';import {PHONE} from '../core/level';
+import * as T from 'three';import {at} from '../core/at';import {DEVICE,PHONE} from '../core/level';
 import type {Building,FacadeSpec,Passage,Pt} from '../core/types';import type {Batcher} from '../core/batch';import {once} from '../core/join';import type {Ground} from '../core/ground';import type {World} from '../core/world';
 import {area,centroid,hash,inPoly,mulberry} from '../core/geo';import {uniforms,SKYPIC_GLSL} from '../core/env';import {surfUniforms,SURF_GLSL} from '../core/surf';import {NIGHT_GLSL} from './night';
 import {accent,back,begin,block,digits,face,finish,frameAt,front,look,pen,quad,setBase,sheet,side,top,triangulate,under,type Face,type StyleName,type Tris,vert} from './facepen';
@@ -20,15 +20,20 @@ let made:T.MeshStandardMaterial|undefined;/** 1 for The Sail's flats, see areas/
    and four leaves. Colour, and the share of glass in alpha, 255 none to 128 all. `?nowin` keeps the painted windows, for side by side checks. */
 const winBlank=new T.DataArrayTexture(new Uint8Array([40,40,40,0]),1,1,1);winBlank.needsUpdate=true;
 export const winUniforms={uWin:{value:winBlank as T.DataArrayTexture},uWinOn:{value:0}};
-async function loadWindows(){const X=256,Y=160,C=4,n=24;const b=await createImageBitmap(await(await fetch(at('/tex/win.webp'))).blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'}),c=document.createElement('canvas');c.width=X;c.height=Y;
-  await beforePixels();const g=c.getContext('2d',{willReadFrequently:true})!,a=new Uint8Array(X*Y*4*n);for(let i=0;i<n;i++){g.clearRect(0,0,X,Y);g.drawImage(b,-(i%C)*X,-Math.floor(i/C)*Y);a.set(g.getImageData(0,0,X,Y).data,i*X*Y*4)}b.close();
-  const t=new T.DataArrayTexture(a,X,Y,n);t.format=T.RGBAFormat;t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.ClampToEdgeWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;/* The card has it now, so the page lets go of its 4 MB. */if(PHONE)t.onUpdate=()=>{(t.image as any).data=null;t.onUpdate=null as any};
-  winUniforms.uWin.value=t;winUniforms.uWinOn.value=1}
-let winAsked=false;
+let winLoading:Promise<void>|null=null;
+export function loadWindows():Promise<void>{
+  if(winLoading)return winLoading;
+  if(typeof document==='undefined'||typeof location!=='undefined'&&new URLSearchParams(location.search).has('nowin'))return Promise.resolve();
+  return winLoading=(async()=>{const X=256,Y=160,C=4,n=24;const r=await fetch(at('/tex/win.webp'));if(!r.ok)throw new Error(`${r.status} for ${r.url}`);const b=await createImageBitmap(await r.blob(),{colorSpaceConversion:'none',premultiplyAlpha:'none'}),c=document.createElement('canvas');c.width=X;c.height=Y;
+    await beforePixels();const g=c.getContext('2d',{willReadFrequently:true})!,a=new Uint8Array(X*Y*4*n);for(let i=0;i<n;i++){g.clearRect(0,0,X,Y);g.drawImage(b,-(i%C)*X,-Math.floor(i/C)*Y);a.set(g.getImageData(0,0,X,Y).data,i*X*Y*4)}b.close();if(PHONE)c.width=c.height=0;
+    const t=new T.DataArrayTexture(a,X,Y,n);t.format=T.RGBAFormat;t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.ClampToEdgeWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;/* The card has it now, so the page lets go of its 4 MB. */if(PHONE)t.onUpdate=()=>{(t.image as any).data=null;t.onUpdate=null as any};
+    winUniforms.uWin.value=t;winUniforms.uWinOn.value=1})().catch(e=>{winLoading=null;console.warn('windows did not load',e)})
+}
 /** `packed` reads the small whole-number attributes that src/island/pack.ts writes for streamed tiles. Same shader otherwise. */
 /** Tiles and hand-made places share it: core/card.ts brings their numbers to the same scale. */
 export function facadeMaterial(){if(made)return made;const m=made=new T.MeshStandardMaterial({vertexColors:true,roughness:.8,metalness:0});m.name='facade';m.envMapIntensity=1.1;
-  if(!winAsked&&typeof document!=='undefined'&&!new URLSearchParams(location.search).has('nowin')){winAsked=true;loadWindows().catch(e=>console.warn('windows did not load',e))}
+  /* On a phone the game schedules window textures after the opening burst (Game.start). Laptops and the lab (no DEVICE) load them right away. */
+  if(!PHONE||!DEVICE)void loadWindows();
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,uniforms,surfUniforms,winUniforms,mirrorUniforms,hoursUniforms,{uFlats:noFlats});
     sh.vertexShader=sh.vertexShader.replace('#include <common>',`#include <common>\nuniform float uNight;attribute vec4 fa;attribute vec4 fb;attribute vec3 gl;varying vec4 vA;varying vec4 vB;varying vec3 vG0;varying vec3 wp;varying vec3 wn;varying vec2 vF;${HOURS_GLSL}`).replace('#include <project_vertex>','#include <project_vertex>\n{float sk=floor(fa.x*.125+.01);vA=vec4(sk+(fa.x-sk*8.)*.05,fa.y*.04,fa.z*.0833333,fa.w/255.);}vB=vec4(fb.xyz*.01,fb.w*.001);vF=uv*.01;\nvG0=gl;wp=(modelMatrix*vec4(transformed,1.)).xyz;wn=normalize(mat3(modelMatrix)*objectNormal);\n// An aircraft lamp never shrinks below a pixel and a half at night, as a bright point never does to the eye; past 4 km it is lost among the street lamps.\nif(abs(vA.x-20.3)<.02&&vA.z<1.){float bd=-mvPosition.z;mvPosition.xy+=(vF-1.)*max(.13,bd*.0016*uNight/projectionMatrix[1][1])*(1.-smoothstep(3500.,9000.,bd));gl_Position=projectionMatrix*mvPosition;}'+STOW_GLSL);
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>

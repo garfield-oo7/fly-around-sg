@@ -1,3 +1,4 @@
+import {unpack} from './packet';
 import {immutableUntil} from './tileFiles';
 import {onBukitCanal} from './bukitBatok';
 import {bukitDrain,bukitPaths} from './bukitDrain';
@@ -16,7 +17,7 @@ import '../core/quick';import {noteSpills,takeSpills} from '../kit/spill';import
 import type {Pt,RegionData,TerrainData,FacadeSpec} from '../core/types';
 import {survey} from './surveys';
 import {at as address,packedMap} from '../core/at';
-import {wantedSquare} from './farFile';
+import {FAR2,wantedSquare} from './farFile';
 import {TileGround} from './rim';
 import {cleared,type Clearings} from './clearings';
 import {Ground,lakeside,type Paint} from '../core/ground';import {Batcher,prism} from '../core/batch';import {bridgeTop,buildRoads,isRoadDeck} from '../core/roads';import {buildBuildings,kindOf} from '../kit/buildings';import {setDropSmall} from '../kit/facepen';
@@ -42,7 +43,7 @@ async function prebuiltRoads(){
   if(!r.ok||/no-store/.test(r.headers.get('cache-control')??''))return;
   return JSON.parse(new TextDecoder().decode(await unzip(r)))
 }
-interface Hot{names:Awaited<ReturnType<typeof loadNames>>;signs?:Record<string,[number,string]>;packed?:ArrayBuffer;/** Trees as planted, once somebody has asked. */wood?:number[];raw:RawTile;d:RegionData;g:Ground;m:RoadMask;s:Site;fuel:Station[];seen:number;open:Pt[][];shops:number[]}
+interface Hot{names?:Awaited<ReturnType<typeof loadNames>>;signs?:Record<string,[number,string]>;packed?:ArrayBuffer;/** Trees as planted, once somebody has asked. */wood?:number[];raw:RawTile;d:RegionData;g:Ground;m:RoadMask;s:Site;fuel:Station[];seen:number;open:Pt[][];shops:number[]}
 const cache=new Map<string,Promise<Hot>>();let clock=0;
 let zones:Promise<Zones>|undefined;const zonesOf=(url:string)=>zones??=fetch(url.replace(/\/island\/.*$/,'/island/zones.bin')).then(unzip).then(b=>JSON.parse(new TextDecoder().decode(b)) as Zones).catch(()=>({}));
 // Only the current build's marked files have this policy. Older marks can serve new bytes at the same URL.
@@ -59,34 +60,52 @@ async function farData(url:string,windowed:boolean){
   return data
 }
 declare const __FAR_SQUARES__:[string,number][];
+declare const __FAR_ALL__:number;
 const squares=typeof __FAR_SQUARES__==='undefined'?[]:__FAR_SQUARES__;
+const farAll=typeof __FAR_ALL__==='undefined'?0:__FAR_ALL__;
+async function readFar2(path:string,size:number,signal?:AbortSignal){
+  const r=await fetch(path,signal?{signal}:undefined);
+  if(/no-store/i.test(r.headers.get('cache-control')??''))throw new Error('Skyline version changed');
+  const bytes=await unzip(r);
+  if(bytes.byteLength!==size||bytes.byteLength<36||new DataView(bytes).getUint32(0)!==FAR2)throw new Error('Invalid FAR2 file '+path);
+  return indexFar(bytes)
+}
 async function skyline(url:string,only?:FarWindow){
   const zones=zonesOf(url);
   if(only&&squares.length&&!(far?.url===url&&Date.now()<far.until)){
+    const wanted=squares.filter(([key])=>wantedSquare(key,only));
+    if(!wanted.length)return [];
+    const stop=new AbortController();
     let files:ReturnType<typeof indexFar>[]|undefined;
     try{
       // The existing window decides both which files to fetch and which
       // meshes to build. Promise.all keeps the original square order.
-      files=await Promise.all(squares.filter(([key])=>wantedSquare(key,only)).map(async([key,size])=>{
-        const r=await fetch(new URL('far/'+key.replace(',','_')+'.gz',url));
-        if(/no-store/.test(r.headers.get('cache-control')??''))throw new Error('Skyline version changed');
-        const bytes=await unzip(r);
-        if(bytes.byteLength!==size||new DataView(bytes).getUint32(0)!==0x46415231)throw new Error('Invalid FAR1 square '+key);
-        const data=indexFar(bytes);
+      files=await Promise.all(wanted.map(async([key,size])=>{
+        const data=await readFar2(new URL('far/'+key.replace(',','_')+'.gz',url).href,size,stop.signal);
         if(data.bins.size!==1||!data.bins.has(key))throw new Error('Wrong skyline square '+key);
         return data
       }));
-    }catch{/* A missing square must not leave a hole. Use the whole file. */}
+    }catch{
+      stop.abort()
+      /* A missing square must not leave a hole. Use the whole file. */
+    }
     if(files){
       const z=await zones;
       return files.flatMap(data=>buildFar(data,terrain,z))
     }
   }
+  if(!only&&farAll){
+    try{
+      const data=await readFar2(new URL('far/all.gz',url).href,farAll);
+      if(data.bins.size!==squares.length||squares.some(([key])=>!data.bins.has(key)))throw new Error('Wrong skyline squares');
+      return buildFar(data,terrain,await zones)
+    }catch{/* A missing bundle must not leave a hole. Use the whole file. */}
+  }
   return buildFar(await farData(url,!!only),terrain,await zones,only)
 }
 /** Packed files fetched before their tile's turn. The tile takes its entry away with it. */
-interface Early{raw:Promise<ArrayBuffer>;e:ReturnType<typeof loadEstate>;names:ReturnType<typeof loadNames>}
-const early=new Map<string,Early>();let pfGen=0;
+const early=new Map<string,Promise<ArrayBuffer>>();
+let pfGen=0,packets=packedMap;
 interface RequestTile{k:string;url:string;near?:boolean}
 const reserve=new Set<string>();
 function prefetch(urls:RequestTile[]){
@@ -103,11 +122,26 @@ function prefetch(urls:RequestTile[]){
   if(packedMap&&matched&&reserve.size)void prebuiltRoads().then(data=>{
     if(gen===pfGen)asphalt=data
   }).catch(()=>{});
-  void zonesOf(list[0].url);let at=0;
-  const pull=async()=>{while(gen===pfGen&&at<list.length){const{k,url}=list[at++];if(cache.has(k)||early.has(k))continue;const raw=tileBytes(url,'low');/* The tile asks again itself. */raw.catch(()=>{});const e=loadEstate(url),names=loadNames(url);early.set(k,{raw,e,names});await Promise.allSettled([raw,e,names])}};
-  for(let n=0;n<Math.min(3,list.length);n++)void pull()}
+  void zonesOf(list[0].url);
+  let at=0;
+  const pull=async()=>{
+    while(gen===pfGen&&at<list.length&&matched&&(!packedMap||packets)){
+      const {k,url}=list[at++];
+      if(cache.has(k)||early.has(k))continue;
+      const data=tileBytes(url,'low',packedMap);
+      early.set(k,data);
+      // A failed low-priority request gets another chance on demand.
+      await data.catch(()=>{})
+    }
+  };
+  // Marina Bay covers 4 x 4 tiles. Request its streets in two waves
+  // to avoid queuing the final tiles behind large texture downloads.
+  // Other arrivals keep a shorter queue in case the player turns away.
+  const parallel=reserve.size?8:3;
+  for(let n=0;n<Math.min(parallel,list.length);n++)void pull()}
 // Keep only the next packed files. A change of direction cancels unused
 // reads. The whole bundle must still be current when demand takes it.
+const packetUrl=(url:string)=>url.replace('/island/t/','/island/t2/');
 function prepare(url:string){
   const stop=new AbortController();
   // A stalled low-priority request must give demand a chance to retry
@@ -116,7 +150,7 @@ function prepare(url:string){
   let until=Infinity;
   const read=async(path:string)=>{
     const start=Date.now(),r=await fetch(path,{priority:'low',signal:stop.signal});
-    if(!r.ok)throw new Error('Prefetch failed');
+    if(!r.ok){missingPacket(r);throw new Error('Prefetch failed')}
     until=Math.min(until,immutableUntil(r,start));
     if(!(until>Date.now())){
       changed();
@@ -124,8 +158,8 @@ function prepare(url:string){
     }
     return r
   };
-  const files=Promise.all([read(url).then(r=>r.arrayBuffer()),loadEstate(url,read),loadNames(url,read)])
-    .then(([raw,e,names])=>({raw,e,names}),()=>{stop.abort();return null})
+  const files=read(packetUrl(url)).then(r=>r.arrayBuffer())
+    .catch(()=>{stop.abort();return null})
     .finally(()=>clearTimeout(timeout));
   return {stop,files,current:()=>matched&&!stop.signal.aborted&&until>Date.now()}
 }
@@ -135,17 +169,51 @@ function retain(keys:string[]){
     entry.stop.abort();ahead.delete(k)
   }
 }
-function changed(){matched=false;retain([])}
+function changed(){matched=false;early.clear();retain([])}
+function missingPacket(response:Response){
+  if(response.status===404||response.status===410){
+    // A rollback may leave an old tab asking for files the server lacks.
+    packets=false;
+    early.clear();
+    retain([])
+  }
+}
 function following(next:RequestTile[]){
   retain(next.map(u=>u.k));
-  if(matched)for(const {k,url}of next)
+  if(packets&&matched)for(const {k,url}of next)
     if(!cache.has(k)&&!ahead.has(k))ahead.set(k,prepare(url))
 }
-async function tileBytes(url:string,priority:RequestPriority='auto'){
-  const response=await fetch(url,{priority});
-  if(!response.ok)throw new Error(`${response.status} for ${url}`);
+async function tileBytes(url:string,priority:RequestPriority='auto',packet=false){
+  const path=packet?packetUrl(url):url;
+  const response=await fetch(path,{priority});
+  if(!response.ok){
+    if(packet)missingPacket(response);
+    throw new Error(response.status+' for '+path)
+  }
   if(packedMap&&/no-store/i.test(response.headers.get('cache-control')??''))changed();
   return response.arrayBuffer()
+}
+// Store compressed bytes until a tile is needed. Reject stale prefetches,
+// but use a fresh response on demand even when it says not to cache it.
+async function street(i:number,j:number,url:string,ready?:ArrayBuffer){
+  if(packets){
+    try{
+      const bytes=(matched?ready:undefined)??await tileBytes(url,'auto',true);
+      const packet=unpack(new Uint8Array(await unpackFile(bytes)));
+      if(packet.raw.i!==i||packet.raw.j!==j)throw new Error('Wrong street tile');
+      return {...packet,bytes}
+    }catch{
+      // One damaged response or network hiccup only costs this square.
+      // Its source tile and optional layers still have the original URLs.
+    }
+  }
+  const [bytes,e,shops]=await Promise.all([
+    !packedMap&&ready?ready:tileBytes(url),loadEstate(url),loadNames(url)
+  ]);
+  const raw=JSON.parse(new TextDecoder().decode(await unpackFile(bytes))) as RawTile;
+  // An absent legacy side file could be a transient failure. Retry it on
+  // the detail pass. A null name list in a packet is definitive.
+  return {raw,e,names:shops??undefined,bytes}
 }
 function hot(i:number,j:number,url:string){
   const k=i+'_'+j;
@@ -155,18 +223,10 @@ function hot(i:number,j:number,url:string){
     early.delete(k);ahead.delete(k);
     h=(async()=>{
     const files=next&&matched?await next.files:null;
-    const staged=files&&next?.current()?files:null;
-    let packed:ArrayBuffer|undefined;
-    const file=staged?Promise.resolve(staged.raw):own?own.raw.catch(()=>tileBytes(url)):tileBytes(url);
-    const source=file.then(b=>{
-      const u=new Uint8Array(b);
-      if(keepMap&&u[0]===0x1f&&u[1]===0x8b)packed=b;
-      return unpackFile(b)
-    }).then(b=>JSON.parse(new TextDecoder().decode(b)) as RawTile);
-    const[raw,e,z,names,table]=await Promise.all([
-      source,staged?.e??own?.e??loadEstate(url),zonesOf(url),
-      staged?staged.names:own?.names??loadNames(url),survey(i,j)
-    ]);
+    const ready=files&&next?.current()?files:await own?.catch(()=>undefined);
+    const [{raw,e,names,bytes},z,table]=await Promise.all([street(i,j,url,ready),zonesOf(url),survey(i,j)]);
+    const u=new Uint8Array(bytes);
+    const packed=keepMap&&u[0]===0x1f&&u[1]===0x8b?bytes:undefined;
     zoned(raw,z[k]);alignFootpaths(raw);cityBank(raw);const d=toRegion(raw);lancharBanks(raw,d);/* A pier built by hand brings its own deck. */d.areas=d.areas.filter(a=>a.kind!=='pier'||!skip.has(a.id));pools(d);{/* Before anything reads the lamps: typical ones join the surveyed. */const l=deckLamps(raw,d),r=roadLamps(raw,d,i*512,j*512);if(l.length)(raw as any).lamp2=[...(raw as any).lamp2??[],...l];if(r.length)raw.lamp=[...raw.lamp??[],...r]}const yard=streetSurvey(raw,d);whole(d,e);attachNames(d.buildings,names);const open=halls(d.buildings),shops=doors(d.buildings);d.buildings.forEach(b=>{delete(b as any).signs});const T0=localTerrain(terrain,i,j),L0=levelled(T0,d,i*512,j*512),m=new RoadMask(raw,d,yard,matched?asphalt?.[k]:undefined),fuel=stations(d,i,j,m),g=new TileGround(mend(d,i*512,j*512),eased(L0,bedded(T0,L0,d,open),d),[...estatePaint(raw,d),...fuelFloor(fuel),...paint.filter(p=>p.poly.some(q=>q[0]>i*512-60&&q[0]<i*512+572&&q[1]>j*512-60&&q[1]<j*512+572)).map(p=>({kind:p.kind,poly:p.poly.map(q=>[q[0]-i*512,q[1]-j*512] as Pt)}))],8,town(raw)?'open':'grass');
     if(i===-6&&j===-18){
       const canopy=d.buildings.find(b=>b.id==='w596193755');
@@ -364,7 +424,7 @@ function lights(raw:RawTile,d:RegionData,X:number,Z:number,open:Pt[][]=[],shops:
   for(const b of d.buildings){const h=b.h-b.minH;if(b.minH>5||h<7||/roof|service|garage|shed|warehouse|industrial/.test(b.kind))continue;const home=/hdb|condo|landed|bungalow/.test(b.f??'')||/apartments|residential|house|terrace|detached/.test(b.kind),deck=/^hdb/.test(b.f??''),k=deck?.30:home?.07:h>24?10.22:kindOf(b)==='shophouse'?10.05:10.11,out=deck?-1.5:3;/* The tubes of a void deck light its own floor and the grass beside it. */const s=(()=>{const a=b.poly[0],c=b.poly[1],l=Math.hypot(c[0]-a[0],c[1]-a[1])||1;return inPoly((a[0]+c[0])/2+(c[1]-a[1])/l*.3,(a[1]+c[1])/2-(c[0]-a[0])/l*.3,b.poly)?-1:1})();
     for(let n=0;n<b.poly.length;n++){const a=b.poly[n],c=b.poly[(n+1)%b.poly.length],l=Math.hypot(c[0]-a[0],c[1]-a[1]);if(l<4)continue;const m=Math.max(1,Math.round(l/11)),nx=(c[1]-a[1])/l*s,nz=-(c[0]-a[0])/l*s;for(let q=0;q<m;q++){const f=(q+.5)/m;g.add(a[0]+(c[0]-a[0])*f+nx*out,a[1]+(c[1]-a[1])*f+nz*out,11,deck?0xe4eeff:0xffe9cc,k)}}}
   return g}
-async function near(i:number,j:number,url:string){const H0=await hot(i,j,url),[names,signs]=await Promise.all([H0.names??loadNames(url),loadSigns(i,j,H0.signs)]),{raw,d,g,m,s}=H0;d.buildings.forEach(b=>{delete(b as any).signs});attachNames(d.buildings,names);const bins=new Bins(),notes=new Notes();
+async function near(i:number,j:number,url:string){const H0=await hot(i,j,url),[names,signs]=await Promise.all([H0.names===undefined?loadNames(url):H0.names,loadSigns(i,j,H0.signs)]),{raw,d,g,m,s}=H0;d.buildings.forEach(b=>{delete(b as any).signs});attachNames(d.buildings,names);const bins=new Bins(),notes=new Notes();
   // An overhead bridge in the furniture list has no map id. Leave it out where it only repeats a bridge someone modelled by hand.
   const hand=d.roads.filter(r=>r.bridge&&skip.has(r.id)).flatMap(r=>r.pts),over=raw.over?.filter(o=>{const p=ring(o.p);return!hand.some(q=>inPoly(q[0],q[1],p))});
   const link=milleniaWalk(i,j,d,skip);

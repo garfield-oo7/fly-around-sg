@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type {Batcher} from '../../../core/batch';import type {World} from '../../../core/world';import type {Kit} from '../../../kit';import type {Pt,V3} from '../../../core/types';
-import {uniforms} from '../../../core/env';import {LAMP_GLSL,lampNo,type Lamp} from '../lamps';import {MIRROR_GLSL} from '../../../kit/glass';
+import {uniforms} from '../../../core/env';import {boxOf,once} from '../../../core/join';import {LAMP_GLSL,lampNo,type Lamp} from '../lamps';import {MIRROR_GLSL} from '../../../kit/glass';
 /** What a landmark needs to build itself. The game's Ctx and the lab's LabCtx both fit. */
 export interface Out{batch:Batcher;world:World;root:T.Object3D;kit:Kit;onUpdate(f:(dt:number,t:number)=>void):void}
 let flood:T.MeshStandardMaterial|undefined;
@@ -84,8 +84,8 @@ export class Frame{m=new T.Matrix4();private t=new T.Matrix4();private q=new T.Q
     if(mat===flood&&(p.f!==undefined||!g.attributes.uv||g.type!=='BufferGeometry'))lit(g,p.f??0,p.hue??0,p.k??0);
     if(mat===pane&&g.attributes.uv)g.deleteAttribute('uv');
     const s=p.s??1;this.t.compose(new T.Vector3(p.x??0,p.y??0,p.z??0),this.q.setFromEuler(this.e.set(p.rx??0,p.ry??0,p.rz??0,'YXZ')),typeof s==='number'?new T.Vector3(s,s,s):new T.Vector3(...s));this.o.batch.add(g,mat,color,{m:this.t.premultiply(this.m)},{cast});return this}
-  /** Box standing on y. */ box(w:number,h:number,d:number,mat:Parameters<Batcher['add']>[1],color:number,p:Parameters<Frame['add']>[3]={},cast=true){return this.add(new T.BoxGeometry(w,h,d),mat,color,{...p,y:(p.y??0)+h/2},cast)}
-  bar(a:V3,b:V3,r:number,mat:Parameters<Batcher['add']>[1],color:number,seg=6,f?:number,cast=true,hue=0){const A=new T.Vector3(...a),B=new T.Vector3(...b),d=B.clone().sub(A),l=d.length(),g=new T.CylinderGeometry(r,r,l,seg);g.applyMatrix4(new T.Matrix4().compose(A.add(B).multiplyScalar(.5),new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()),new T.Vector3(1,1,1)));if(mat===flood)lit(g,f??0);return this.add(g,mat,color,mat===flood?{f:f??0,hue}:{},cast)}
+  /** Box standing on y. */ box(w:number,h:number,d:number,mat:Parameters<Batcher['add']>[1],color:number,p:Parameters<Frame['add']>[3]={},cast=true){return this.add(boxOf(w,h,d),mat,color,{...p,f:p.f??0,y:(p.y??0)+h/2},cast)}
+  bar(a:V3,b:V3,r:number,mat:Parameters<Batcher['add']>[1],color:number,seg=6,f?:number,cast=true,hue=0){const A=new T.Vector3(...a),B=new T.Vector3(...b),d=B.clone().sub(A),l=d.length(),g=once(new T.CylinderGeometry(r,r,l,seg));g.applyMatrix4(new T.Matrix4().compose(A.add(B).multiplyScalar(.5),new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()),new T.Vector3(1,1,1)));return this.add(g,mat,color,mat===flood?{f:f??0,hue}:{},cast)}
 }
 /** Smooth curve through points, sampled n+1 times. */
 export function curve(p:V3[],n:number):V3[]{const c=new T.CatmullRomCurve3(p.map(v=>new T.Vector3(...v)));return Array.from({length:n+1},(_,i)=>{const v=c.getPoint(i/n);return[v.x,v.y,v.z] as V3})}

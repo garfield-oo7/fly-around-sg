@@ -52,7 +52,7 @@ export const uBark={value:Object.assign(new T.DataTexture(new Uint8Array([128,12
 const blobs=new Map<string,Promise<Blob>>();
 const grab=(url:string)=>{const p=blobs.get(url);blobs.delete(url);return p??fetch(url).then(r=>r.blob())};
 /** Phones: download the compressed leaf and bark bytes while the line is quiet, before decoding them at `landmark`. */
-export function warmLeaves(){for(const u of[pic('/tex/leaves.webp'),pic('/tex/bark.webp')])if(!blobs.has(u)){const p=fetch(u).then(r=>r.blob());p.catch(()=>{blobs.delete(u)});blobs.set(u,p)}}
+export function warmLeaves(){for(const u of[pic('/tex/leaves.webp'),pic('/tex/bark.webp')])if(!blobs.has(u)){const p=fetch(u).then(r=>r.blob());p.catch(()=>{blobs.delete(u)});blobs.set(u,p)}return Promise.allSettled(blobs.values())}
 async function loadBark(){const b=await createImageBitmap(await grab(pic('/tex/bark.webp')),{colorSpaceConversion:'none'}),t=new T.Texture(b);t.flipY=false;t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.ClampToEdgeWrapping;t.anisotropy=4;t.minFilter=T.LinearMipmapLinearFilter;t.needsUpdate=true;spent(t);uBark.value=t}
 /** Lays the photographed cells over the drawn ones, and loads the bark. Await it before pictures of trees are baked; without it the drawn leaves stay. */
 export function loadLeaves(){return photo??=lay()}

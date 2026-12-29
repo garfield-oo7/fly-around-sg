@@ -1,13 +1,13 @@
 import type {AreaModule,Ctx,GroundKind,Pt} from '../../core/types';
 import {STALLS,ecpPaint,clearings,creekWild,ecpWild,offPads,harbourPaint,ring,seafoodPaint,sentosaWild} from './hints';
 /** The southern shore on foot: East Coast Park, Sentosa, HarbourFront, Labrador Park. In island metres, like the landmarks, and loaded the same way. */
-const place=(id:string,name:string,b:[number,number,number,number],load:()=>Promise<(c:Ctx)=>void|Promise<void>>,o:{replaces?:string[];wild?:(x:number,z:number)=>boolean;paint?:{kind:GroundKind;poly:Pt[]}[];facades?:AreaModule['facades']}={}):AreaModule=>({id:'south-'+id,name,region:'downtown',bounds:{x0:b[0],z0:b[1],x1:b[2],z1:b[3]},spawn:{x:(b[0]+b[2])/2,z:(b[1]+b[3])/2,heading:0},routes:[],shots:[],landmarks:[],npcs:[],...o,build:async c=>{await(await load())(c)}});
+const place=(id:string,name:string,b:[number,number,number,number],load:()=>Promise<(c:Ctx)=>void|Promise<void>>,o:{replaces?:string[];wild?:(x:number,z:number)=>boolean;paint?:{kind:GroundKind;poly:Pt[]}[];facades?:AreaModule['facades'];groundTiles?:AreaModule['groundTiles']}={}):AreaModule=>({id:'south-'+id,name,region:'downtown',bounds:{x0:b[0],z0:b[1],x1:b[2],z1:b[3]},spawn:{x:(b[0]+b[2])/2,z:(b[1]+b[3])/2,heading:0},routes:[],shots:[],landmarks:[],npcs:[],...o,build:async c=>{await(await load())(c)}});
 const byBeacon=ring([[-5636,2438,9],[-5663,2501,12]]);
 export const southS:AreaModule[]=[
-  place('ecp','East Coast Park',[8600,-2700,9700,-2215],()=>import('./eastcoast').then(m=>m.beach),{wild:ecpWild,paint:ecpPaint}),
+  place('ecp','East Coast Park',[8600,-2700,9700,-2215],()=>import('./eastcoast').then(m=>m.beach),{wild:ecpWild,paint:ecpPaint,groundTiles:[[19,-6],[20,-6]]}),
   place('bedok-jetty','Bedok Jetty',[9455,-2600,9632,-2222],()=>import('./eastcoast').then(m=>m.jetty),{replaces:['w174718033','w181555650','w693944486','w693944487','w693944488','w693944489']}),
   place('food-village','East Coast Lagoon Food Village',[8740,-2475,8860,-2368],()=>import('./eastcoast').then(m=>m.village),{replaces:STALLS}),
-  place('palawan','Palawan Beach',[-4100,3860,-3690,4170],()=>import('./sentosa').then(m=>m.palawan),{replaces:['w163201852','w42067600','w689911760','w689911755'],wild:sentosaWild}),
+  place('palawan','Palawan Beach',[-4100,3860,-3690,4170],()=>import('./sentosa').then(m=>m.palawan),{replaces:['w163201852','w42067600','w689911760','w689911755'],wild:sentosaWild,groundTiles:[[-7,8]]}),
   place('siloso','Siloso Beach',[-5190,3210,-4340,3740],()=>import('./sentosa').then(m=>m.siloso),{wild:sentosaWild}),
   place('tanjong','Tanjong Beach',[-3600,4140,-3080,4560],()=>import('./sentosa').then(m=>m.tanjong),{wild:sentosaWild}),
   place('skywalk','Fort Siloso Skywalk',[-5230,2900,-5010,3000],()=>import('./sentosa').then(m=>m.skywalk),{replaces:['w689102103','w689102105','w689102097']}),

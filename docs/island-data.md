@@ -56,8 +56,9 @@ Keep the order of both arrays when joining the layers. The export separates sour
 
 [Vite](../vite.config.ts) packs several files for streaming. It hashes input files and generated chunks for cache versioning. A change to a texture or a map file should reach the player on the next build.
 
-- `terrain.bin` contains gzipped, little-endian signed 16-bit heights spaced 30 metres apart. The index gives dimensions, origin and scale. [elevations.ts](../src/island/elevations.ts) encodes the same samples in `slopes.gz`.
-- `far.bin` stores a simplified skyline. The [reader](../src/island/farFile.ts) indexes buildings in 4,096-metre squares. The [skyline builder](../scripts/island/skyline.ts) emits files that let a phone fetch only the squares it needs.
+- `terrain.bin` contains gzipped, little-endian signed 16-bit heights spaced 30 metres apart. The index gives dimensions, origin and scale. [elevations.ts](../src/island/elevations.ts) encodes the same samples in `relief.gz`.
+- [Tile packets](../scripts/island/packets.ts) in `t2/` combine each tile with its estate and shop names in one request. The original `t/` files remain available for tools and older clients.
+- `far.bin` stores a simplified skyline. The [reader](../src/island/farFile.ts) indexes buildings in 4,096-metre squares. The [skyline builder](../scripts/island/skyline.ts) emits files that let a phone fetch only the squares it needs. The build also packs the entire skyline in `far/all.gz`.
 - `signs.bin` holds survey signs and painted words. The [survey builder](../scripts/island/survey.ts) groups them with shared terrain borders and path endpoints.
 - [Foundations](../scripts/island/foundations.ts) store small, finished terrain grids for distant landmarks. The streaming system replaces them when the surrounding full tile arrives.
 - `working.bin` describes the port and industrial features. `zones.bin` adds industrial land-use polygons. `estate/` and `names/` hold additional local details.

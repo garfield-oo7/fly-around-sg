@@ -6,7 +6,7 @@ import type {Env} from '../../core/env';import type {Pt,GroundKind} from '../../
 export class Working{
   group=new T.Group();/** True once loaded, or once loading has failed, so nothing waits for it for ever. */ready=false;private ok=false;pool=new Pool(14000);lamps=new Lamps();wakes=new Wakes();/** Pools of light, for the picture of lamps. */light=new Light(this.lamps);fleet=new Fleet(this.pool,this.lamps,this.wakes);land:Land;fields:Fields;
   private view:T.PerspectiveCamera|null=null;private at=new T.Vector3(1e9,0,0);private dir=new T.Vector3();private f=new T.Vector3();private wait=0;private fov=0;private seen=0;
-  constructor(private env:Env,private height:(x:number,z:number)=>number){this.group.name='working';this.land=new Land(this.pool,this.lamps,this.light,height);this.fields=new Fields(this.pool,this.lamps,this.light,height);this.group.add(this.land.decals.group,this.pool.mesh,this.wakes.mesh,this.lamps.points);
+  constructor(private env:Env,private height:(x:number,z:number)=>number,private fast=()=>false){this.group.name='working';this.land=new Land(this.pool,this.lamps,this.light,height);this.fields=new Fields(this.pool,this.lamps,this.light,height);this.group.add(this.land.decals.group,this.pool.mesh,this.wakes.mesh,this.lamps.points);
     // The mirror pass looks from under the water. Only the real camera chooses what is drawn.
     this.pool.mesh.onBeforeRender=(_r,_s,c)=>{if(!this.pool.pass(c)&&(c as T.PerspectiveCamera).isPerspectiveCamera)this.view=c as T.PerspectiveCamera}}
   private data:Promise<Data>|null=null;
@@ -28,9 +28,31 @@ export class Working{
     for(const[,a,b,c,e]of d.runways)for(let i=0;i<=8;i++)dm(500,a+(c-a)*i/8,b+(e-b)*i/8);for(const[x,z]of d.masts)put(500,x,z);for(const y of d.yards)for(let i=0;i<y.length;i+=2)put(500,y[i],y[i+1]);
     for(let i=0;i<(d.piers?.length??0);i+=2)put(500,d.piers![i],d.piers![i+1]);for(const l of[d.lorries,d.boxes,d.goods,d.infill])for(const[x,z]of l??[])dm(300,x,z);
     const A=Float32Array.from(S);return(x:number,z:number)=>{for(let i=0;i<A.length;i+=3){const a=A[i]-x,b=A[i+1]-z;if(a*a+b*b<A[i+2])return true}return false}}
+  // Preparing the templates only needs their dimensions. Actual placement,
+  // decals and lights still wait for the normal ground and plant phases.
+  private shaping?:Promise<void>;
+  // Batch tiny generator slices into short turns and yield with a timer so
+  // shader warming, animation frames and input never starve behind MessageChannel.
+  private pace(){
+    let since=-Infinity;
+    return async(force=false)=>{
+      const now=performance.now();
+      if(!force&&now-since<(this.fast()?12:4))return;
+      await new Promise<void>(r=>setTimeout(r,0));
+      since=performance.now()
+    }
+  }
+  prepare(){return this.shaping??=this.shapes()}
+  private async shapes(){
+    const rest=this.pace();
+    await rest(true);
+    for(const _ of this.fleet.shapes())await rest();
+    this.fields.shapes();await rest();
+    for(const _ of this.land.shapes())await rest()
+  }
   /** Call once the land's heights are in. Works in short steps so no frame waits for it. */
-  async load(){const rest=()=>new Promise<void>(r=>setTimeout(r)),d=await this.read();for(const _ of this.fleet.shapes())await rest();this.fields.shapes();await rest();for(const _ of this.land.shapes())await rest();
-    this.fleet.loadMovers(d);this.fields.loadMovers(d);this.pool.movers=this.pool.count;this.fleet.load(d);await rest();for(const _ of this.land.load(d))await rest();for(const _ of this.land.decals.bake())await rest();this.fields.mast=this.land.flood;for(const _ of this.fields.load(d))await rest();this.group.add(this.fields.mesh);await rest();this.lamps.bake();await rest();this.wakes.bake();await rest();/* last: `update` starts once the pool is ready */this.pool.bake();this.ok=this.ready=true}
+  async load(){const rest=this.pace(),d=await this.read();await this.prepare();
+    this.fleet.loadMovers(d);this.fields.loadMovers(d);this.pool.movers=this.pool.count;this.fleet.load(d);await rest();for(const _ of this.land.load(d))await rest();for(const _ of this.land.decals.bake())await rest();this.fields.mast=this.land.flood;for(const _ of this.fields.load(d))await rest();this.group.add(this.fields.mesh);await rest();this.lamps.bake();await rest();this.wakes.bake();await rest(true);/* last: `update` starts once the pool is ready */this.pool.bake();this.ok=this.ready=true}
   update(cam:T.Vector3,dt:number,night:number){if(!this.ok&&!this.pool.ready)return;const c=this.view;this.fleet.update(dt,night);if(this.ok){this.fields.update(cam,dt);this.land.decals.update(cam)}const dens=(this.env.scene.fog as T.FogExp2).density;this.wakes.update(dens);const h=c?this.env.r.domElement.height/(2*Math.tan(c.fov*Math.PI/360)):900;this.lamps.update(night,dens,h);
     if(c)c.getWorldDirection(this.f);else this.f.set(0,0,-1);const fov=c?c.fov*(1+c.aspect*.01):58;this.wait-=dt;
     if(this.wait<0||this.at.distanceToSquared(cam)>Math.max(4,cam.y*cam.y*.0004)||this.f.dot(this.dir)<.9985||fov!==this.fov){this.wait=1;this.at.copy(cam);this.dir.copy(this.f);this.fov=fov;

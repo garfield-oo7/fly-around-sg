@@ -27,7 +27,7 @@ const downtown=()=>{
 /** Materials that give light or are lit by lamps after dark. */const LIT=/facade|glass|flood|emissive|panel|curtain|lamp|iron|shell/;
 interface Base{packed?:ArrayBuffer;water?:(Zone & {y:number})[];longWalls?:boolean;meshes:Packed[];H:Float32Array;S:Float32Array;B:Uint8Array;/** Metres to inland water. */P?:Float32Array|null;any:boolean;dry:boolean;trees:Float32Array;a:Uint8Array;s:Uint8Array;lights:Float32Array;paint:ImageBitmap[]|null;walls:any[];top:number;ms:number}
 interface Tile{key:string;i:number;j:number;state:0|1|2|'heights';base?:Base;
-  foundationFailed?:boolean;levels?:Float32Array;reading?:AbortController;block?:Block;g:T.Group;ground?:T.Mesh;quarters:(T.Mesh|undefined)[];asked:boolean[];near:0|1|2;retriedNear?:boolean;nearG?:T.Group;/** Small street parts, only shown close by. */ fine?:T.Mesh[];/** Nets, court lines and slats of the estate grounds: gone by 250 m. */ slight?:T.Object3D[];/** Letters, stools and crates of shopfronts, in squares. */ small?:T.Mesh[];seen:number}
+  foundationFailed?:boolean;levels?:Float32Array;reading?:AbortController;block?:Block;g:T.Group;ground?:T.Mesh;quarters:(T.Mesh|undefined)[];asked:boolean[];paintFailures?:number[];near:0|1|2;nearFailures?:number;nearG?:T.Group;/** Small street parts, only shown close by. */ fine?:T.Mesh[];/** Nets, court lines and slats of the estate grounds: gone by 250 m. */ slight?:T.Object3D[];/** Letters, stools and crates of shopfronts, in squares. */ small?:T.Mesh[];seen:number}
 interface Live{mod:AreaModule;root:T.Group;updates:((dt:number,t:number,p:T.Vector3)=>void)[];kit:Kit;places:Place[];built:boolean;building:boolean;/** Its shapes are made and only wait for the graphics card, so the next place can start. */waiting?:boolean;glow:GlowList;/** Failed so often, and not to be tried again before then. */fails?:number;after?:number}
 const pondMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.07,metalness:.15});pondMat.name='pond';
 // Still water inland: small wind ripples, dark and green, bright only where it mirrors the sky.
@@ -63,10 +63,10 @@ export type Step='ground'|'landmark'|'green';
 /** A promise and the word that keeps it. */const gate=()=>{let go=()=>{};const p=new Promise<void>(ok=>{go=ok});return{p,go}};
 export class Island{
   root=new T.Group();world=new World();water!:Water;windows:Windows;flora!:Flora;traffic=new Traffic();shrubs=new Shrubs();working:Working;far?:Far;live:Live[]=[];data!:Ctx['data'];index!:Index;terrain!:TerrainData;
-  tiles=new Map<string,Tile>();have=new Set<string>();private free:TilePort[]=[];private pool:TilePort[]=[];private jobs=new Map<number,{ok:(v:any)=>void;no:(e:any)=>void;w:TilePort;extra?:boolean;/** Was free all along. */free?:boolean;part?:(p:any)=>void}>();private nid=1;/** What every worker is told first, and the signs once they have come: null if they never will. */private brief:Record<string,unknown>|null=null;private signs?:ArrayBuffer|null;private staff=1;private still=0;private spot:Pt=[0,0];private t=0;private order:[number,Tile][]=[];private wait=0;busy=0;
+  tiles=new Map<string,Tile>();have=new Set<string>();private free:TilePort[]=[];private pool:TilePort[]=[];private jobs=new Map<number,{ok:(v:any)=>void;no:(e:any)=>void;w:TilePort;init?:boolean;what?:string;at?:number;key?:string;extra?:boolean;/** Was free all along. */free?:boolean;part?:(p:any)=>void}>();private nid=1;/** What every worker is told first, and the signs once they have come: null if they never will. */private brief:Record<string,unknown>|null=null;private signs?:ArrayBuffer|null;private staff=1;private still=0;private spot:Pt=[0,0];private t=0;private order:[number,Tile][]=[];private wait=0;busy=0;
   /** Metres out to which full tiles are kept. */ radius=LEVEL.radius;nearR=LEVEL.near;sharpR=LEVEL.sharp;loaded=0;workMs:number[]=[];
   readonly ground={height:(x:number,z:number)=>this.height(x,z),shore:(x:number,z:number)=>this.shore(x,z),isBeach:(x:number,z:number)=>this.grid(x,z,'B')/255,stand:(x:number,z:number)=>this.stand(x,z)} as any;
-  constructor(public mods:AreaModule[],private env:Env,private renderer:T.WebGLRenderer,private water0:any={}){const self_=this;Object.defineProperty(this.ground,'d',{get(){return self_.data}});this.root.name='island';this.working=new Working(env,(x,z)=>this.height(x,z));if(!LEVEL.deferWorking)this.root.add(this.working.group);this.windows=new Windows(this.renderer);this.world.terrain=(x,z)=>this.stand(x,z)}
+  constructor(public mods:AreaModule[],private env:Env,private renderer:T.WebGLRenderer,private water0:any={}){const self_=this;Object.defineProperty(this.ground,'d',{get(){return self_.data}});this.root.name='island';this.working=new Working(env,(x,z)=>this.height(x,z),()=>this.covered);if(!LEVEL.deferWorking)this.root.add(this.working.group);this.windows=new Windows(this.renderer);this.world.terrain=(x,z)=>this.stand(x,z)}
   private groundSample(){
     const m=groundMaterial();Object.assign(m.userData.u,{tA:{value:null},tB:{value:null},tO:{value:new T.Vector3()}});
     return m
@@ -77,46 +77,94 @@ export class Island{
   private far0=new Far();/** The map's own files. Pictures that only make things finer wait for them, so they never share the line. */ files:Promise<unknown>=Promise.resolve();
   /** Plants may be drawn. */ green=false;/** Goes on only when tiles may be shown. */ private shown:Promise<unknown>=Promise.resolve();
   private gates={ground:gate(),landmark:gate(),green:gate(),/** The first view is finished. */open:gate()};/** The game has asked for its first view. */private begun=false;/** Street parts may come, */private planted=false;/** and so have the names on their signs, or they never will. */private signed=packedMap;
-  /** Phones: a loading screen hides the picture, so nothing has to be spared for it. Game.live ends that. */ covered=LEVEL.stages;
+  /** A loading screen hides the picture until Game.live ends it, so nothing has to pace for live frames yet. */ covered=!PHONE||LEVEL.stages;
   /** The order of a phone's first visit, so that it never holds everything half made at once: the ground, the landmarks in view, plants and the pictures of trees, and after `green` the rest.
       Every step has a time limit. A laptop does all of it side by side as soon as there is ground. */
   after(s:Step):Promise<void>{return LEVEL.stages?this.gates[s].p:calm}
   private async steps(){const[x,z]=this.spot,till=(ok:()=>boolean)=>{const g=gate();this.kick=()=>{if(ok())g.go()};this.kick();return Promise.race([g.p,rest(12000)])};await this.gates.ground.p;
     await till(()=>this.begun&&!this.missing(x,z,1300).length);this.gates.landmark.go();/* What waits for `calm` (the land's picture, the wall of plants) would share the line with the first tiles: on a phone it waits for the landmarks too. */calmed();crumb('landmark');await till(()=>this.green&&bakeMs>0);this.kick=()=>{};this.planted=true;this.gates.green.go();crumb('green')}
   /** Looks whether the step that `steps` waits for is done. Every update asks, and whatever may have finished one. */private kick=()=>{};
-  /** Gets the workers, unless they are there. */
+  private cancelled=false;
+  private outages=0;
+  private retryAt=0;
+  private refillPending=false;
+  onUnavailable=()=>{};
+  /** After a pool-wide outage, let one worker finish a real job before
+      asking the browser for the rest. A missing script can affect every slot. */
   private hire(){
-    if(this.pool.length)return;
+    if(this.cancelled||this.pool.length>=this.staff)return;
     this.still=0;
-    this.pool=Array.from({length:this.staff},()=>{
+    let probe=this.outages>0;
+    const refill=this.pool.length>0;
+    const fresh=Array.from({length:probe?1:this.staff-this.pool.length},()=>{
+      let served=false;
+      let started=false;
+      const drop=(reason?:Error)=>{
+        if(!this.brief||!this.pool.includes(w))return;
+        this.pool=this.pool.filter(p=>p!==w);
+        this.free=this.free.filter(p=>p!==w);
+        this.recent.delete(w);
+        this.primed.delete(w);
+        if(!this.pool.length)this.planned=[];
+        if(this.pool.length<2&&this.primed.size){
+          for(const p of this.primed.keys())p.postMessage({id:-3,what:'retain',keys:[]} satisfies Ask);
+          this.primed.clear()
+        }
+        for(const [id,j] of this.jobs)if(j.w===w){
+          this.jobs.delete(id);
+          j.no(reason&&j.init?reason:new MapConnectionError(started?'Map worker interrupted':'Could not download the map worker'))
+        }
+        if(!this.pool.length&&++this.outages>=3){
+          this.stopLoading();
+          this.onUnavailable();
+          return
+        }
+        // Delay the queue on any runtime disruption so another worker does not
+        // consume a retry inside the same blip. Only re-hire a slot that was
+        // not a failed refill, so a broken script cannot spin.
+        const shouldHire=!this.pool.length||!refill||served;
+        if(shouldHire||started){
+          this.retryAt=performance.now()+800;
+          this.refillPending=this.refillPending||shouldHire;
+          this.pending=1
+        }
+      };
       const w=new TilePort(({data})=>{
         const j=this.jobs.get(data.id);
-        if(!j)return;
-        if(data.part){j.part?.(data.part);return}
+        if(!j){started=true;return}
+        if(data.part){started=true;j.part?.(data.part);return}
+        if(j.init&&!data.ok){
+          w.terminate();
+          drop(new Error(data.error));
+          return
+        }
+        started=true;
         this.jobs.delete(data.id);
+        if(!data.ok&&j.key)this.recent.get(j.w)?.delete(j.key);
         if(!j.free)this.free.push(j.w);
+        if(data.ok&&!j.init){
+          served=true;this.outages=0;
+          if(probe){probe=false;this.hire()}
+        }
         data.ok?j.ok(data):j.no(new Error(data.error));
         // While the loading screen covers the bay, the single worker can
         // take another tile immediately. In play the camera sets the order.
         if(!this.flora||this.warmStreet&&this.covered&&!this.opening&&this.order.some(([,t])=>t.state===0))
           this.feed(...this.spot,0)
-      },()=>{
-        if(!this.brief)return;
-        this.pool=this.pool.filter(p=>p!==w);
-        this.free=this.free.filter(p=>p!==w);
-        for(const [id,j] of this.jobs)if(j.w===w){
-          this.jobs.delete(id);
-          j.no(new MapConnectionError('Could not download the map worker'))
-        }
-      });
+      },()=>drop());
       return w
     });
-    if(this.brief)void this.instruct().catch(e=>console.warn('tile worker: '+e.message))
+    this.pool.push(...fresh);
+    if(this.pool.length>1&&this.planned.length){
+      this.planned=[];
+      this.pool[0].postMessage({id:-3,what:'retain',keys:[]} satisfies Ask)
+    }
+    if(this.brief)void this.instruct(fresh).catch(e=>console.warn('tile worker: '+e.message))
   }
-  private instruct(){
-    const ready=this.pool.map(w=>new Promise<void>((ok,no)=>{
+  private instruct(workers=this.pool){
+    const ready=workers.map(w=>new Promise<void>((ok,no)=>{
       const id=this.nid++;
-      this.jobs.set(id,{ok,no,w,free:LEVEL.stages});
+      this.jobs.set(id,{ok,no,w,free:LEVEL.stages,init:true});
       w.postMessage({id,what:'init',...this.brief});
       // Messages stay ordered. A phone can dispatch the first tile immediately.
       if(LEVEL.stages)this.free.push(w);
@@ -126,8 +174,12 @@ export class Island{
     return Promise.any(ready).catch((e:AggregateError)=>{throw e.errors[0]})
   }
   stopLoading(){
+    this.cancelled=true;
+    this.retryAt=0;this.refillPending=false;
     this.pool.forEach(w=>w.terminate());
-    this.pool=[];this.free=[];this.jobs.clear()
+    this.pool=[];this.free=[];this.distant=null;
+    for(const j of this.jobs.values())j.no(new MapConnectionError('Loading stopped'));
+    this.jobs.clear();this.primed.clear();this.planned=[]
   }
   /** Has the one worker of a phone fetch the files of the whole first view while it builds the first tile, instead of one round trip a tile. */
   private prefetch(x:number,z:number){
@@ -135,19 +187,24 @@ export class Island{
     // The default landing prepares every place within reach, including the
     // ones behind the player. Follow the same bounds and distances as want().
     const surround=!!this.priority;
-    const m=this.mods.filter(m=>surround?this.boxDist(m,x,z)<reachOf(m):this.shows(m,x,z,1300)).map(m=>m.bounds);
+    const m=this.mods.filter(m=>surround?this.boxDist(m,x,z)<reachOf(m):this.shows(m,x,z,1300));
     const l:[number,Tile|{key:string;i:number;j:number}][]=this.order.filter(([d])=>surround||d<700);
     const got=new Set(l.map(q=>q[1].key));
-    for(const b of m)for(let j=Math.floor(b.z0/TILE);j<=Math.floor(b.z1/TILE);j++)for(let i=Math.floor(b.x0/TILE);i<=Math.floor(b.x1/TILE);i++){const key=i+'_'+j;if(got.has(key)||!this.have.has(key))continue;got.add(key);l.push([Math.hypot(Math.max(i*TILE-x,0,x-(i+1)*TILE),Math.max(j*TILE-z,0,z-(j+1)*TILE)),{key,i,j}])}
+    for(const mod of m)this.eachTile(mod,(i,j,key)=>{if(got.has(key)||!this.have.has(key))return;got.add(key);l.push([Math.hypot(Math.max(i*TILE-x,0,x-(i+1)*TILE),Math.max(j*TILE-z,0,z-(j+1)*TILE)),{key,i,j}])});
     const urls=l.filter(([d,t])=>d<=this.radius+LEVEL.dropKeep||!supports.has(t.key)).sort((a,b)=>this.rank(a)-this.rank(b)||a[0]-b[0]).slice(0,surround?36:20).map(([d,t])=>({k:t.key,url:this.url(t),near:surround&&d<this.nearR}));
     this.stocked=true;this.pool[0].postMessage({id:-2,what:'prefetch',urls})
   }
   /** There is work and nobody to do it: they are on their way, ask again later. */
-  private lack(){if(this.pool.length)return false;this.hire();this.pending=1;return true}
+  private lack(){
+    if(this.pool.length)return false;
+    if(this.cancelled)return true;
+    this.hire();
+    this.pending=1;return true
+  }
   private pendingPaint=new Set<T.Texture>();
   private doze(dt:number){
     const n=this.pool.length;
-    this.still=n&&!this.opening&&this.farIn&&!this.distant&&!this.busy&&!this.pending&&this.free.length===n?this.still+dt:0;
+    this.still=n&&!this.opening&&this.farIn&&!this.distant&&!this.busy&&!this.pending&&!this.jobs.size&&this.free.length===n?this.still+dt:0;
     if(this.still<LEVEL.rest)return;
     // Offscreen tiles can still have GPU-backed bitmaps owned by the worker. Upload one per idle frame before retiring it.
     const next=this.pendingPaint.values().next().value;
@@ -155,12 +212,12 @@ export class Island{
       if(this.env.forge.idle)this.renderer.initTexture(next);
       return
     }
-    this.pool.forEach(w=>w.terminate());this.pool=[];this.free=[]
+    this.pool.forEach(w=>w.terminate());this.pool=[];this.free=[];this.primed.clear();this.planned=[]
   }
   private async readTerrain(index:Promise<Index>){
     if(import.meta.env.PROD){
       try{
-        const data=await readMap(ROOT+'slopes.gz',unzip);
+        const data=await readMap(ROOT+'relief.gz',unzip);
         const {nx,nz}=(await index).terrain;
         return decodeHeights(data,nx,nz)
       }catch{/* A previous deployment still has the original grid. */}
@@ -172,13 +229,23 @@ export class Island{
   }
   /** `spot`: where the first view stands. */
   async load(step:(f:number,what:string)=>void,spot:Pt,leaves:()=>Promise<unknown>,firstArea?:string){
-    this.warmStreet=!!firstArea&&packedMap;
+    this.warmStreet=PHONE&&!!firstArea&&packedMap;
     this.priority=firstArea?this.mods.find(m=>m.id===firstArea):undefined;
     joinSurfaces();step(.05,'Reading the map');const index=get(ROOT+'index.json'),files=this.files=Promise.all([index,this.readTerrain(index),downtown()]),gone=this.working.replaces();this.spot=spot;this.staff=LEVEL.hands===1?1:clamp((navigator.hardwareConcurrency||6)-3,2,LEVEL.hands);
     // Observe errors right away while the map loads. A slow directory
     // must not delay the first terrain job.
     const places=Promise.allSettled(this.mods.map(m=>{const u=placeUrl[`../../data/places/${m.id}.json`];return u?get(u):null}));let made=()=>{};const body=new Promise<void>(ok=>{made=ok});this.shown=body;const green=Promise.all([body,this.after('landmark').then(leaves)]);if(LEVEL.stages)void this.steps();void this.gates.ground.p.then(()=>crumb('ground'));
     this.hire();
+    // Let the first streets have the connection. Then fetch the landmark
+    // modules together, while still building their geometry one at a time.
+    this.importing=!PHONE&&packedMap;
+    if(firstArea||this.importing)void this.gates.ground.p.then(async()=>{
+      const jobs:Promise<unknown>[]=[];
+      for(const m of this.mods)if(m.preload&&(firstArea?this.boxDist(m,...spot)<reachOf(m):this.shows(m,...spot,1300)))
+        jobs.push(m.preload());
+      await Promise.race([Promise.allSettled(jobs),rest(8000)]); // Builds handle individual failures.
+      this.importing=false
+    });
     // The card is idle while the map downloads, and shaders are the longest part of a first visit.
     this.early();
     const[idx,heights,d]=await files;this.index=idx;for(const t of idx.tiles)this.have.add(t[0]+'_'+t[1]);this.data=d;this.terrain={...idx.terrain,heights:heights as any};crumb('map');
@@ -192,7 +259,7 @@ export class Island{
     if(!packedMap)void (LEVEL.stages?this.after('green'):calm).then(async()=>{
       const data=await this.earlySigns??await this.readSigns();
       this.earlySigns=undefined;
-      if(LEVEL.rest>0)this.signs=data;
+      this.signs=data; // A replacement worker needs these, even on a laptop.
       this.signed=true;this.pool.forEach(w=>w.postMessage({id:-1,what:'signs',data}))
     });performance.mark('workers');
     const [flora,,lists]=await Promise.all([rest().then(()=>Flora.create()),workers,places]);
@@ -202,7 +269,11 @@ export class Island{
     });
     this.root.add(this.traffic.group,this.windows.glints.group);/* The pictures of trees are taken from the scanned leaves the first time one is drawn. */void green.then(()=>{this.root.add(flora.group,this.shrubs.group);this.green=true;this.kick()});this.traffic.glints=this.windows.glints;this.water=new Water(air=>this.hideInMirror(air),winUniforms.uShore,skyUniforms.uWinC,this.water0);this.root.add(this.water.mesh);
     const work=()=>this.working.load().then(()=>{this.windows.extra.set('works',this.working.light.list);this.windows.touch()}).catch(e=>{console.warn('working island: '+e.message);this.working.ready=true}),works=LEVEL.deferWorking?this.after('green').then(()=>this.woken):LEVEL.stages?this.after('green').then(work):work();
-    if(LEVEL.deferWorking){/* Nothing waits for what sleeps. */this.working.ready=true;void this.working.sites().then(near=>{this.rouse=(x,z,y)=>{if(y<=300&&!near(x,z))return;this.rouse=null;this.working.ready=false;this.woken=this.after('green').then(()=>{this.root.add(this.working.group);return work()})}},e=>console.warn('working island: '+e.message))}
+    if(LEVEL.deferWorking){/* Nothing waits for what sleeps. */this.working.ready=true;void this.working.sites().then(near=>{this.rouse=(x,z,y)=>{if(y<=300&&!near(x,z))return;this.rouse=null;this.working.ready=false;
+      // An airport, harbour or high flight needs every working model.
+      // Let the opening tiles and shaders go first.
+      void this.after('landmark').then(()=>this.working.prepare()).catch(()=>{});
+      this.woken=this.after('green').then(()=>{this.root.add(this.working.group);return work()})}},e=>console.warn('working island: '+e.message))}
     directories.forEach((pl,i)=>this.live.push({mod:this.mods[i],root:new T.Group(),updates:[],kit:null as any,places:pl?.places??[],built:false,building:false,glow:new GlowList()}));this.flora=flora;made();
     void this.far0.load(ROOT,this.index,this.terrain,new Set(skip)).then(async f=>{this.far=f;this.root.add(f.group);this.tiles.forEach(t=>f.mask(t.i,t.j,!!t.g.parent&&t.g.visible));if(LEVEL.stages){await this.after('green');await Promise.race([works,rest(12000)]);/* Start the distant squares when the opening view is ready. */await this.gates.open.p}this.distant=this.askFar}).catch(e=>{console.warn('far view: '+e.message);this.farIn=true})}
   /** A phone leaves ships, ports and airfields out until the eye is over 300 m up or near one, then loads them once. Null when there is nothing to wake. */ private rouse:((x:number,z:number,y:number)=>void)|null=null;private woken:Promise<unknown>=Promise.resolve();
@@ -220,18 +291,154 @@ export class Island{
     }
   }
   /** A phone holds only the squares round the eye. Ask for the ones it lacks. */
-  private askFar=(x:number,z:number)=>{
+  private askFar=async(x:number,z:number,fails=0)=>{
     const f=this.far!,url=new URL(ROOT+'far.bin',location.href).href,r=LEVEL.far,part=r<1/0;
     this.distant=null;this.busy++;this.farBusy=true;this.farAt=[x,z];
     const have=part?this.squares().filter(o=>!this.outside(o,x,z)).map(o=>o.position.x+','+o.position.z):undefined;
-    void this.ask((part?{what:'far',url,x,z,r,have}:{what:'far',url}) as any).then(v=>{
+    let err:unknown;
+    const v=await this.ask((part?{what:'far',url,x,z,r,have}:{what:'far',url}) as any)
+      .catch(e=>{err=e;console.warn('far buildings: '+e.message);return null});
+    this.busy--;this.farBusy=false;
+    if(v){
       f.blocks(v.chunks);
       if(part)this.trimFar(x,z)
-    },e=>console.warn('far buildings: '+e.message)).then(()=>{
-      this.busy--;this.farBusy=false;if(!this.farIn)crumb('far');this.farIn=true
-    })
+    }else if(!this.cancelled){
+      const next=fails+(err instanceof MapConnectionError?1:2);
+      if(next<3){
+        // Recheck the current view through the normal queue. A jump may
+        // have changed which squares belong in the skyline.
+        this.distant=(x,z)=>this.askFar(x,z,next);
+        return
+      }
+    }
+    if(!this.farIn)crumb('far');this.farIn=true;
+    if(v)this.more()
   };
-  private ask(m:Partial<Ask>&{what:string},part?:(p:any)=>void):Promise<any>{const w=this.free.pop();/* Those who ask look for a free one first. */if(!w){this.hire();return rest(50).then(()=>this.ask(m,part))}const id=this.nid++;return new Promise((ok,no)=>{this.jobs.set(id,{ok,no,w,part});w.postMessage({...m,id})})}
+  // Multi-worker laptops: per-worker hot-cache ownership (for near & paint)
+  // and 1- or 2-tile prefetch ownership bounded strictly below the worker's
+  // 2 s prepare() abort window. Phone paths stay untouched.
+  private recent=new WeakMap<TilePort,Set<string>>();
+  private primed=new Map<TilePort,string[]>();
+  private importing=false;
+  private readyWorker(key:string){
+    for(let i=0;i<this.free.length;i++)if(this.recent.get(this.free[i])?.has(key))return i;
+    return -1
+  }
+  private hasPlan(w:TilePort){
+    return this.primed.get(w)?.some(k=>this.tiles.get(k)?.state===0)
+  }
+  private unprimedWorker(){return this.free.findIndex(w=>!this.hasPlan(w))}
+  private ownerBusy(key:string){
+    if(PHONE||this.pool.length<2||this.readyWorker(key)!==-1)return false;
+    const now=performance.now();
+    for(const j of this.jobs.values())
+      if(j.what!=='far'&&now-(j.at??0)<600&&this.recent.get(j.w)?.has(key))return true;
+    return false
+  }
+  private claimedKeys(exclude?:TilePort){
+    const now=performance.now(),out=new Set<string>();
+    for(const [w,keys]of this.primed){
+      if(w===exclude)continue;
+      let live=this.free.includes(w);
+      if(!live)for(const j of this.jobs.values())if(j.w===w&&j.what!=='far'&&now-(j.at??0)<1500){live=true;break}
+      if(!live){
+        this.primed.delete(w);
+        w.postMessage({id:-3,what:'retain',keys:[]} satisfies Ask);
+        continue
+      }
+      for(const k of keys)if(this.tiles.get(k)?.state===0)out.add(k)
+    }
+    return out
+  }
+  private get lookahead(){return this.pool.length*2+2}
+  private pickBase(list:[number,Tile][],d:number,t:Tile){
+    // Retries never get prefetched. Otherwise a primed tile would
+    // always win and a failed street could wait behind the whole city.
+    if(t.seen)return{t,wi:-1};
+    for(let i=0;i<this.free.length;i++)if(this.primed.get(this.free[i])?.includes(t.key))return{t,wi:i};
+    const near=d<this.nearR,top:Tile[]=[],limit=this.lookahead;
+    for(const [ud,u]of list)if(u.state===0){
+      if(near&&ud>=this.nearR){if(!this.priority)break;continue}
+      top.push(u);if(top.length===limit)break
+    }
+    for(let i=0;i<this.free.length;i++){
+      const keys=this.primed.get(this.free[i]),u=keys?top.find(q=>keys.includes(q.key)):undefined;
+      if(u)return{t:u,wi:i}
+    }
+    const claimed=this.claimedKeys();
+    if(claimed.has(t.key)){
+      const open=top.find(u=>!claimed.has(u.key));
+      if(open)return{t:open,wi:-1};
+      // The owner can be a single street away from consuming this file.
+      // Give it one network round trip before letting a view-critical
+      // tile bypass the queue. Never wait behind a slow or lost worker.
+      if(near||this.facingOnly){
+        const now=performance.now();
+        for(const j of this.jobs.values())if(now-(j.at??0)>=120&&this.primed.get(j.w)?.includes(t.key))return{t,wi:-1}
+      }
+      return null
+    }
+    return{t,wi:-1}
+  }
+  private nextFor(w:TilePort,list:[number,Tile][],skipKey:string){
+    const claimed=this.claimedKeys(w),plan:Tile[]=[];
+    // Keep in-flight reads near the front, but release distant ones
+    // after a change of direction even if still inside the loading radius.
+    const existing=this.primed.get(w);
+    if(existing){
+      let remaining=this.lookahead;
+      for(const [,u]of list)if(u.state===0){
+        if(!u.seen&&u.key!==skipKey&&!claimed.has(u.key)&&existing.includes(u.key))plan.push(u);
+        if(!--remaining)break
+      }
+    }
+    const limit=this.pool.length>2?1:2;
+    if(!(this.fed&&this.importing)&&plan.length<limit){
+      let skip=0;
+      for(const f of this.free)if(!this.hasPlan(f))skip++;
+      for(const j of this.jobs.values())if(j.init)skip++;
+      for(const [d,u]of list){
+        // The first free worker will take the skyline once the inner ring is dispatched.
+        if(this.distant&&d>=700&&this.rank([d,u])!==1)continue;
+        if(u.state!==0||u.seen||u.key===skipKey||claimed.has(u.key)||plan.includes(u))continue;
+        if(skip>0){skip--;continue}
+        plan.push(u);
+        if(plan.length===limit)break
+      }
+    }
+    if(plan.length)this.primed.set(w,plan.map(u=>u.key));else this.primed.delete(w);
+    return plan.map(u=>({k:u.key,url:this.url(u)}))
+  }
+  /** Re-dispatch freed laptop workers immediately while #still hides the canvas,
+      after the completed tile updates its state (never on error, never after live). */
+  private more(){
+    if(PHONE||this.cancelled||!this.covered||!this.sought||!this.free.length)return;
+    const at=this.destination??this.eye;
+    this.feed(at.x,at.z,Math.max(0,at.y-this.height(at.x,at.z)))
+  }
+  private ask(m:Partial<Ask>&{what:string},part?:(p:any)=>void,pickNext?:(w:TilePort)=>{k:string;url:string}[],workerIndex=-1):Promise<any>{
+    const multi=!PHONE&&this.pool.length>1;
+    const key=multi&&(m.what==='base'||m.what==='near'||m.what==='paint')?m.i+'_'+m.j:undefined;
+    const hit=multi&&key?this.readyWorker(key):-1;
+    const i=multi&&workerIndex>=0&&workerIndex<this.free.length?workerIndex:hit>=0?hit:multi?this.unprimedWorker():-1;
+    const w=i>=0?this.free.splice(i,1)[0]:multi?this.free.shift():this.free.pop();
+    /* Those who ask look for a free one first. */
+    if(!w)return Promise.reject(new MapConnectionError('No available map worker'));
+    if(multi&&m.what==='far'&&this.primed.delete(w))
+      w.postMessage({id:-3,what:'retain',keys:[]} satisfies Ask);
+    if(key){
+      let keys=this.recent.get(w);
+      if(!keys)this.recent.set(w,keys=new Set());
+      keys.delete(key);keys.add(key);
+      if(keys.size>LEVEL.hot)keys.delete(keys.values().next().value!)
+    }
+    const msg=multi&&pickNext?{...m,next:pickNext(w)}:m;
+    const id=this.nid++;
+    return new Promise((ok,no)=>{
+      this.jobs.set(id,{ok,no,w,what:m.what,at:performance.now(),key,part});
+      w.postMessage({...msg,id})
+    })
+  }
   // ---- heights and shores under any point ----
   private grid(x:number,z:number,k:'H'|'S'|'B'|'P'):number{
     const i=Math.floor(x/TILE),j=Math.floor(z/TILE),t=this.tiles.get(i+'_'+j);
@@ -301,15 +508,17 @@ export class Island{
   private want(x:number,z:number,y:number,arriving=false){this.above=y>this.ceiling*(this.above?.92:1);const R=this.above?-700:this.radius+LEVEL.rise*Math.min(1,y/50)+Math.min(LEVEL.climb,y*1.2),n=Math.ceil(R/TILE),ci=Math.floor(x/TILE),cj=Math.floor(z/TILE);const D=(i:number,j:number)=>Math.hypot(Math.max(i*TILE-x,0,x-(i+1)*TILE),Math.max(j*TILE-z,0,z-(j+1)*TILE));
     for(let j=cj-n;j<=cj+n;j++)for(let i=ci-n;i<=ci+n;i++){const k=i+'_'+j;if(!this.have.has(k)||this.tiles.has(k)||D(i,j)>R)continue;this.tiles.set(k,{key:k,i,j,state:0,g:new T.Group(),quarters:[],asked:[],near:0,seen:0})}
     const onlyTowers=new Map<string,boolean>();
-    if(!this.above&&LEVEL.leave<Infinity)for(const l of this.live){
-      if(l.built||!l.building&&this.boxDist(l.mod,x,z)>=reachOf(l.mod))continue;
-      const b=l.mod.bounds;
-      for(let j=Math.floor(b.z0/TILE);j<=Math.floor(b.z1/TILE);j++)for(let i=Math.floor(b.x0/TILE);i<=Math.floor(b.x1/TILE);i++){
-        const key=i+'_'+j;
-        if(!this.have.has(key))continue;
+    if(!this.above)for(const l of this.live){
+      if(l.built||(l.fails??0)>2)continue;
+      // On laptops the normal streaming radius covers each local view.
+      // Also request the shoreline under paths and groves beyond their bounds.
+      if(LEVEL.leave===Infinity&&!l.mod.groundTiles)continue;
+      if(!l.building&&this.boxDist(l.mod,x,z)>=reachOf(l.mod))continue;
+      this.eachTile(l.mod,(i,j,key)=>{
+        if(!this.have.has(key))return;
         onlyTowers.set(key,TALL.has(l.mod.id)&&onlyTowers.get(key)!==false);
         if(!this.tiles.has(key))this.tiles.set(key,{key,i,j,state:0,g:new T.Group(),quarters:[],asked:[],near:0,seen:0})
-      }
+      })
     }
     this.order=[];for(const t of this.tiles.values()){const d=D(t.i,t.j);if(d>R+LEVEL.dropKeep&&!onlyTowers.has(t.key)){
       // Keep the view on screen until landing. A superseded request, well
@@ -336,6 +545,14 @@ export class Island{
       if(keep.length!==this.planned.length){
         this.planned=keep;
         this.pool[0]?.postMessage({id:-3,what:'retain',keys:keep} satisfies Ask)
+      }
+    }
+    if(this.primed.size){
+      for(const [w,keys]of this.primed){
+        const keep=keys.filter(k=>this.order.some(([,t])=>t.key===k&&t.state===0));
+        if(keep.length===keys.length)continue;
+        if(keep.length)this.primed.set(w,keep);else this.primed.delete(w);
+        w.postMessage({id:-3,what:'retain',keys:keep} satisfies Ask)
       }
     }
   }
@@ -405,22 +622,72 @@ export class Island{
   }
   private warmStreet=false;
   private fed=false;/** Hand out work, nearest first. */
-  private feed(x:number,z:number,y:number){this.pending=0;if(!this.fed&&this.sought&&this.order.every(([d,t])=>d>250||t.base||t.state===2)){this.fed=true;this.gates.ground.go();if(!LEVEL.stages)calmed()}if(LEVEL.far<1/0&&this.far&&this.farIn&&!this.farBusy&&Math.hypot(x-this.farAt[0],z-this.farAt[1])>3000)this.distant=this.askFar;if(this.distant&&!this.lack()){if(this.free.length&&!this.order.some(([d,t])=>d<(y>200?0:700)&&t.state===0))this.distant(x,z);else this.pending=1}
+  private feed(x:number,z:number,y:number){
+    if(this.cancelled)return;
+    if(this.retryAt){
+      if(performance.now()<this.retryAt){this.pending=1;return}
+      this.retryAt=0;
+      if(this.refillPending){this.refillPending=false;this.hire()}
+    }
+    this.pending=0;if(!this.fed&&this.sought&&this.order.every(([d,t])=>d>250||t.base||t.state===2)){this.fed=true;this.gates.ground.go();if(!LEVEL.stages)calmed()}if(LEVEL.far<1/0&&this.far&&this.farIn&&!this.farBusy&&Math.hypot(x-this.farAt[0],z-this.farAt[1])>3000)this.distant=this.askFar;if(this.distant&&!this.lack()){if(this.free.length&&!this.order.some(([d,t])=>d<(y>200?0:700)&&t.state===0))this.distant(x,z);else this.pending=1}
     // On the normal landing the worker runs out of base tiles before the
     // last landmarks are built. It can prepare the two streets, but must
     // wait for green before adding their floors or starting traffic.
     const ahead=this.warmStreet&&this.covered&&!this.planted&&!this.priority&&this.order.every(([,t])=>t.state===2||t.state==='heights');
-    for(const[d,t]of this.opening?this.first(x,z):this.buildOrder()){/* Nobody free is a reason to wait. Nobody there is one to look for work first. */if(!this.free.length&&this.pool.length){this.pending=1;return}if(t.state===0){if(this.lack())return;const t0=performance.now();t.state=1;this.busy++;this.ask({what:'base',i:t.i,j:t.j,url:this.url(t),next:this.following()},/* The lie of the land comes first. */p=>{if(t.state===1){t.base=p;performance.measure('lie '+t.key,{start:t0})}}).then(async(b:Base)=>{performance.measure('tile '+t.key,{start:t0});await this.shown;this.busy--;this.show(t,b)},e=>{this.busy--;t.state=0;t.seen++;if(t.seen<3)console.warn(`tile ${t.key}: ${e.message}`);else{t.state=2;t.base=undefined}});continue}
-      if(t.state!==2||!t.base)continue;/* Street parts wait for the signs, the signs for all ground near by: started sooner they would keep two workers for ever. */const street=(LEVEL.stages?this.planted||ahead:this.fed)&&d<this.nearR&&y<220&&t.near===0;/* A phone's one worker would sit and wait for the signs. */if(street&&LEVEL.stages&&!this.signed)this.pending=1;else if(street){if(this.lack())return;t.near=1;this.busy++;this.ask({what:'near',i:t.i,j:t.j,url:this.url(t)}).then(async r=>{if(ahead)await this.after('green');this.busy--;this.showNear(t,r)},e=>{this.busy--;console.warn(`near ${t.key}: ${e.message}`);
-        // A missing street can also mean a missing footbridge. Retry once through the usual worker queue.
-        t.near=t.retriedNear?2:0;t.retriedNear=true});continue}
-      if(d<this.sharpR&&y<200)for(let q=0;q<4;q++){if(t.quarters[q]||t.asked[q]||this.gap(t,q,x,z)>this.sharpR||!this.free.length&&this.pool.length||!t.base.any)continue;if(this.lack())return;t.asked[q]=true;this.busy++;this.ask({what:'paint',i:t.i,j:t.j,url:this.url(t),q,n:LEVEL.quarter}).then(r=>{this.busy--;t.asked[q]=false;/* A jump requests the landing surface while the old camera is still visible. */const view=this.trip?.to??this.eye;if(this.tiles.get(t.key)!==t||this.gap(t,q,view.x,view.z)>this.sharpR+LEVEL.keep){r.paint.forEach((p:ImageBitmap)=>p.close());return}const m=t.quarters[q]=this.mesh(t,(q&1)*64,(q>>1)*64,64,r.paint);t.g.add(m);this.env.forge.enter(m,()=>{if(this.tiles.get(t.key)===t&&t.quarters[q]===m)this.pick(t)})},()=>{this.busy--;t.asked[q]=false})}}}
+    const list=this.facingOnly?this.first(x,z):this.buildOrder(),multiPf=!PHONE&&packedMap&&this.pool.length>1;
+    for(let idx=0;idx<list.length;idx++){
+      if(!this.free.length&&this.pool.length){this.pending=1;return}
+      const [d,t]=list[idx];
+      if(t.state===0){
+        if(this.lack())return;
+        const chosen=multiPf?this.pickBase(list,d,t):{t,wi:-1};
+        if(!chosen){this.pending=1;continue}
+        const target=chosen.t;
+        if(target!==t)idx--; // Revisit the head when another worker had a file ready.
+        const t0=performance.now();
+        target.state=1;this.busy++;
+        this.ask({what:'base',i:target.i,j:target.j,url:this.url(target),next:multiPf?undefined:this.following()},/* The lie of the land comes first. */p=>{if(target.state===1){target.base=p;performance.measure('lie '+target.key,{start:t0})}},multiPf?w=>this.nextFor(w,list,target.key):undefined,chosen.wi).then(async(b:Base)=>{performance.measure('tile '+target.key,{start:t0});await this.shown;this.busy--;this.show(target,b);this.more()},e=>{this.busy--;target.base=undefined;target.state=0;target.seen++;if(target.seen<3)console.warn(`tile ${target.key}: ${e.message}`);else{target.state=2;target.base=undefined}});continue}
+      if(t.state!==2||!t.base)continue;/* Street parts wait for the signs, the signs for all ground near by: started sooner they would keep two workers for ever. */const street=(LEVEL.stages?this.planted||ahead:this.fed)&&d<this.nearR&&y<220&&t.near===0;/* A phone's one worker would sit and wait for the signs. */if(street&&LEVEL.stages&&!this.signed)this.pending=1;else if(street){if(this.lack())return;if(this.ownerBusy(t.key)){this.pending=1;continue}t.near=1;this.busy++;this.ask({what:'near',i:t.i,j:t.j,url:this.url(t)}).then(async r=>{if(ahead)await this.after('green');this.busy--;if(this.cancelled)return;t.nearFailures=0;this.showNear(t,r);this.more()},e=>{this.busy--;console.warn(`near ${t.key}: ${e.message}`);
+        // A missing street can also mean a missing footbridge. Allow two worker
+        // interruptions (matching the outage budget) or one tile-error retry.
+        const next=(t.nearFailures??0)+(e instanceof MapConnectionError?1:2);
+        t.nearFailures=next;t.near=next>=3?2:0});continue}
+      if(d<this.sharpR&&y<200)for(let q=0;q<4;q++){if(t.quarters[q]||t.asked[q]||(t.paintFailures?.[q]??0)>=3||this.gap(t,q,x,z)>this.sharpR||!t.base.any)continue;
+        if(!this.free.length&&this.pool.length||this.ownerBusy(t.key)){this.pending=1;break}
+        if(this.lack())return;
+        t.asked[q]=true;this.busy++;this.ask({what:'paint',i:t.i,j:t.j,url:this.url(t),q,n:LEVEL.quarter}).then(r=>{this.busy--;t.asked[q]=false;if(t.paintFailures)t.paintFailures[q]=0;/* A jump requests the landing surface while the old camera is still visible. */const view=this.trip?.to??this.destination??this.eye;if(this.cancelled||this.tiles.get(t.key)!==t||this.gap(t,q,view.x,view.z)>this.sharpR+LEVEL.keep){r.paint.forEach((p:ImageBitmap)=>p.close());return}const m=t.quarters[q]=this.mesh(t,(q&1)*64,(q>>1)*64,64,r.paint);t.g.add(m);this.env.forge.enter(m,()=>{if(this.tiles.get(t.key)===t&&t.quarters[q]===m)this.pick(t)});this.more()},e=>{
+        // Keep the coarse ground after two failed attempts (or three worker losses).
+        // Leaving the detail radius gives it a fresh chance on the next visit.
+        this.busy--;t.asked[q]=false;
+        const failures=t.paintFailures??=[];
+        failures[q]=(failures[q]??0)+(e instanceof MapConnectionError?1:2)
+      })}}}
   /** Where the eye was at the last update. */private eye=new T.Vector3();
   /** Metres from a point to a quarter of a tile. */
   private gap(t:Tile,q:number,x:number,z:number){const qx=t.i*TILE+(q&1)*256,qz=t.j*TILE+(q>>1)*256;return Math.hypot(Math.max(qx-x,0,x-qx-256),Math.max(qz-z,0,z-qz-256))}
   /** Shows the small street parts of a tile `d` metres away only where they can be seen. */
   private detail(t:Tile,d:number){const{x,y,z}=this.eye;if(t.fine)for(const o of t.fine)o.visible=d<110;if(t.slight)for(const o of t.slight)o.visible=d<250;if(t.small)for(const o of t.small){const[a,b,c,r]=o.userData.at;o.visible=Math.hypot(a-x,b-y,c-z)<r+105}}
-  private far2(){const{x,z}=this.eye;for(const[d,t]of this.order){if(d>this.nearR+LEVEL.nearKeep)this.unNear(t);this.detail(t,d);let ch=false;for(let q=0;q<4;q++){const m=t.quarters[q];if(!m)continue;if(this.gap(t,q,x,z)>this.sharpR+LEVEL.keep){this.killGround(m);t.quarters[q]=undefined;ch=true}}if(ch)this.pick(t)}}
+  private far2(){
+    const {x,z}=this.eye;
+    for(const [d,t] of this.order){
+      if(d>this.nearR+LEVEL.nearKeep){
+        this.unNear(t);
+        if(!t.near)t.nearFailures=0
+      }
+      this.detail(t,d);
+      // A short walk can leave one quadrant while staying on the tile.
+      // Let a new visit retry the detail even when no bitmap arrived.
+      let changed=false;
+      for(let q=0;q<4;q++){
+        const m=t.quarters[q];
+        if(!m&&!t.paintFailures?.[q])continue;
+        if(this.gap(t,q,x,z)<=this.sharpR+LEVEL.keep)continue;
+        if(t.paintFailures)t.paintFailures[q]=0;
+        if(m){this.killGround(m);t.quarters[q]=undefined;changed=true}
+      }
+      if(changed)this.pick(t)
+    }
+  }
   /** The coarse ground steps aside for each sharp quarter that is drawn. One the forge still holds (no layers) leaves it in place. */
   private pick(t:Tile){if(!t.ground)return;const on=[0,1,2,3].map(q=>t.quarters[q]?.layers.mask?1:0);(t.ground.material as any).userData.u.hide.value.set(...on as [number,number,number,number]);t.ground.visible=on.includes(0)}
   /** A whole tile with its coarse texture, or one quarter with its detailed texture. */
@@ -449,7 +716,7 @@ export class Island{
     const W=this.world,mv=(p:Pt):Pt=>[p[0]+ox,p[1]+oz];W.owner='t'+t.key;for(const n of[...t.base!.walls,...r.walls]){const[f,...a]=n;if(f==='addPost')W.addPost(a[0]+ox,a[1]+oz,a[2],a[3],a[4]);else if(f==='addWall')W.addWall(mv(a[0]),mv(a[1]),a[2],a[3],a[4]);else if(f==='addPoly')W.addPoly(a[0].map(mv),a[1],a[2],a[3]);else if(f==='addRail')W.addRail(a[0].map(mv),a[1],a[2]);else if(f==='addSurface')W.addSurface(a[0].map(mv),a[1],a[2]?.map((h:Pt[])=>h.map(mv)),a[3]);else if(f==='addStrip')W.addStrip(a[0].map(mv),a[1],a[2],a[3],a[4])}
     for(const w of this.flora.inTile(t.key))W.addPost(w.x,w.z,KINDS[w.k].post*w.sx,w.y-1,w.y+5);
     for(let n=0,h=r.soil.hedge;n<h.length;n+=4){const x=ox+h[n],z=oz+h[n+1],y=this.height(x,z);W.addPost(x,z,.42,y-1,y+h[n+3])}W.owner='base'}
-  private unNear(t:Tile){if(t.near!==2)return;t.near=0;this.windows.near(t.key,null);this.flora.ground(t.key,null);for(const o of t.g.children)if(o.userData.swap)o.visible=true;this.traffic.remove(t.key);this.traffic.signals(t.key,null);this.windows.glints.heads(t.key,null);this.shrubs.remove(t.key);t.nearG?.traverse(o=>{(o as T.Mesh).geometry?.dispose();if(o.name==='street-names'){const m=(o as T.Mesh).material as T.MeshStandardMaterial;m.map?.dispose();m.dispose()}});t.nearG?.removeFromParent();t.nearG=t.fine=t.slight=t.small=undefined;this.world.dropOwner('t'+t.key)}
+  private unNear(t:Tile){if(t.near!==2)return;t.near=0;t.nearFailures=0;this.windows.near(t.key,null);this.flora.ground(t.key,null);for(const o of t.g.children)if(o.userData.swap)o.visible=true;this.traffic.remove(t.key);this.traffic.signals(t.key,null);this.windows.glints.heads(t.key,null);this.shrubs.remove(t.key);t.nearG?.traverse(o=>{(o as T.Mesh).geometry?.dispose();if(o.name==='street-names'){const m=(o as T.Mesh).material as T.MeshStandardMaterial;m.map?.dispose();m.dispose()}});t.nearG?.removeFromParent();t.nearG=t.fine=t.slight=t.small=undefined;this.world.dropOwner('t'+t.key)}
   private high=false;private hidden(m:AreaModule,d:number){return!!m.flat&&!this.high&&d>150}
   /** Ask for the landing site without moving the visible camera or running
       the simulation twice. The next real frame after arrival refreshes detail. */
@@ -483,7 +750,7 @@ export class Island{
         const at=arriving??p,d=this.boxDist(l.mod,at.x,at.z);
         if(d<reachOf(l.mod)&&!l.building&&!making&&!(l.after!>performance.now())){
           const a=this.ahead(l.mod,at.x,at.z,d),o=d+(a?0:1500)+(this.hidden(l.mod,d)?3000:0);
-          if((a&&!this.hidden(l.mod,d)||!this.opening)&&o<nd&&this.ready(l.mod)){nd=o;next=l}
+          if((a&&!this.hidden(l.mod,d)||!this.facingOnly)&&o<nd&&this.ready(l.mod)){nd=o;next=l}
         }
         continue
       }
@@ -502,27 +769,55 @@ export class Island{
     const p=this.destination;
     return p&&this.boxDist(m,p.x,p.z)<reachOf(m)
   }
-  /** While the first view is being made, only what it shows is loaded. */ get opening(){return this.opens}set opening(v){if(this.opens&&!v){this.gates.open.go();if(this.stocked)this.pool.forEach(w=>w.postMessage({id:-2,what:'prefetch',urls:[]}));this.stocked=false}this.opens=v}private opens=false;/** The worker holds files for the first view. */private stocked=false;
+  /** Prioritise the starting view until the loading screen leaves. */ get opening(){return this.opens}set opening(v){if(this.opens&&!v){this.priority=undefined;this.gates.open.go();if(this.stocked)this.pool.forEach(w=>w.postMessage({id:-2,what:'prefetch',urls:[]}));this.stocked=false}this.opens=v}private opens=false;/** The worker holds files for the first view. */private stocked=false;
   /** The tiles its landmarks stand on, then those close by. */
-  private first(x:number,z:number){const m=this.missing(x,z,1300).map(id=>this.live.find(l=>l.mod.id===id)!.mod.bounds),under=this.order.filter(([,t])=>t.state===0&&m.some(b=>b.x0<=(t.i+1)*TILE&&b.x1>=t.i*TILE&&b.z0<=(t.j+1)*TILE&&b.z1>=t.j*TILE));return under.length?under:this.order.filter(([d])=>d<700)}
+  private first(x:number,z:number){
+    const need=new Set<string>();
+    for(const l of this.live)if(!l.built&&(l.fails??0)<3&&this.shows(l.mod,x,z,1300))
+      this.eachTile(l.mod,(_i,_j,k)=>{need.add(k)});
+    const under=this.order.filter(([,t])=>t.state===0&&need.has(t.key));
+    return under.length?under:this.order.filter(([d])=>d<700)
+  }
   /** Tiles within `reach` metres still on their way. */
   coming(reach:number){return this.order.filter(([d,t])=>d<reach&&t.state!==2&&t.state!=='heights').length}
   /** Which way the eye looks, 0 = north. What stands ahead is built before what is behind. */ facing=0;
   private ahead(m:AreaModule,x:number,z:number,d=this.boxDist(m,x,z)){if(d<=0)return true;const b=m.bounds,fx=Math.sin(this.facing),fz=-Math.cos(this.facing);return[[b.x0,b.z0],[b.x1,b.z0],[b.x0,b.z1],[b.x1,b.z1],[(b.x0+b.x1)/2,(b.z0+b.z1)/2]].some(([a,c])=>(a-x)*fx+(c-z)*fz>.68*Math.hypot(a-x,c-z))}
   /** Hand-made places within `reach` metres that are in view from here and not standing yet. */
   missing(x:number,z:number,reach:number){return this.live.filter(l=>!l.built&&!((l.fails??0)>2)&&this.shows(l.mod,x,z,reach)).map(l=>l.mod.id)}
+  panorama=false;
+  private get facingOnly(){return this.opening&&!(this.panorama&&this.covered)}
+  /** True when every existing tile under an area is in the active tile set. */
+  private wanted(m:AreaModule){
+    return this.eachTile(m,(_i,_j,k)=>!this.have.has(k)||this.tiles.has(k))
+  }
+  remainingAround(x:number,z:number){
+    let n=0;
+    for(const l of this.live)if(!l.built&&(l.fails??0)<3){
+      if(this.shows(l.mod,x,z,1300)||!l.fails&&this.boxDist(l.mod,x,z)<reachOf(l.mod)&&this.wanted(l.mod))n++
+    }
+    return n
+  }
   buildingAround(x:number,z:number){
     return this.live.some(l=>!l.built&&!l.fails&&this.boxDist(l.mod,x,z)<reachOf(l.mod))
   }
   private shows(m:AreaModule,x:number,z:number,reach:number){const d=this.boxDist(m,x,z);return d<Math.min(reach,reachOf(m))&&!this.hidden(m,d)&&this.ahead(m,x,z,d)}
+  private eachTile(m:AreaModule,fn:(i:number,j:number,key:string)=>boolean|void){
+    const b=m.bounds;
+    for(let j=Math.floor(b.z0/TILE);j<=Math.floor(b.z1/TILE);j++)
+      for(let i=Math.floor(b.x0/TILE);i<=Math.floor(b.x1/TILE);i++)
+        if(fn(i,j,i+'_'+j)===false)return false;
+    if(m.groundTiles)for(const [i,j] of m.groundTiles)
+      if(fn(i,j,i+'_'+j)===false)return false;
+    return true
+  }
   /** True when every tile under an area has its heights. */
-  private ready(m:AreaModule){const b=m.bounds;for(let z=b.z0;z<=b.z1+TILE;z+=TILE)for(let x=b.x0;x<=b.x1+TILE;x+=TILE)if(!this.lie(Math.min(x,b.x1),Math.min(z,b.z1)))return false;return true}
-  private lie(x:number,z:number){const k=Math.floor(x/TILE)+'_'+Math.floor(z/TILE);if(!this.have.has(k))return true;const t=this.tiles.get(k);return !!t&&(t.state===2||t.state==='heights'||!!t.base)}
+  private ready(m:AreaModule){const needShore=!TALL.has(m.id);return this.eachTile(m,(_i,_j,k)=>this.tileReady(k,needShore))}
+  private tileReady(k:string,needShore=false){if(!this.have.has(k))return true;const t=this.tiles.get(k);return !!t&&(t.state===2||(!needShore&&t.state==='heights')||!!t.base)}
   async build(l:Live){if(l.built||l.building)return;l.building=true;/* A place whose file did not arrive must not keep all others from being built. Three tries, then the visit goes on without it. */try{await this.raise(l)}catch(e){console.error('could not build '+l.mod.id+': '+(e as Error).message);this.unbuild(l);l.building=l.waiting=false;l.fails=(l.fails??0)+1;l.after=l.fails>2?1/0:performance.now()+3000*l.fails}this.kick()}
   private async raise(l:Live){const m=l.mod;
     if(m===this.priority){
       this.priority=undefined;
-      if(!packedMap&&!this.planted)this.earlySigns=this.readSigns('low')
+      if(PHONE&&!packedMap&&!this.planted)this.earlySigns=this.readSigns('low')
     }
     l.root.name='area-'+m.id;const batch=new Batcher(l.root),rand=(s:number)=>mulberry(s*7919+m.id.length*104729);const world=this.world.as(m.id);l.kit=new Kit(l.root,batch,world,this.env,this.ground,rand,l.glow);
     const c:Ctx={id:m.id,root:l.root,data:this.data,world,env:this.env,batch,kit:l.kit,places:l.places.filter(p=>p.status==='open'),onUpdate:f=>l.updates.push(f),rand,ground:(x,z)=>this.height(x,z)};

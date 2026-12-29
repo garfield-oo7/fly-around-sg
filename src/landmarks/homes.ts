@@ -1,3 +1,4 @@
+import {breath} from '../core/pace';
 import {Site,curtain,panel,inset,around,simple,clip,reach,lin,cl,outline,type Ctx,type Pt,type V3} from './util';import {area,box,centroid,inPoly} from '../core/geo';
 export const INTERLACE=['w512426576','w512426577','w512426578','w512426579','w512426581','w512426583','w512426584','w512426585','w512426587','w512426588','w512426589','w512426590','w512426591','w512426593','w512426594','w512426596','w512426597','w512426599','w512426600','w512426604','w512426605','w512426619','w512426625'];
 // The Interlace: 31 six-storey bars laid across each other like bricks round open courts. Every free roof is a garden.
@@ -15,12 +16,11 @@ export function interlace(c:Ctx){const s=new Site(c,-5890,270,0,1000),Y=s.y,A=s.
   void F;for(let i=0;i<10;i++){const q=all[(i*7)%all.length].p[0];s.glow(q[0],q[1],20,0xffe2b8,.5)}s.done()}
 // Sky Habitat: two 38-storey towers that step outwards like hillsides of balconies, tied by three garden bridges.
 /** Two towers of balconies take 70 ms to draw up, so the work is shared over several frames. */
-const rest=()=>new Promise<void>(r=>setTimeout(r,8));
 export async function skyhabitat(c:Ctx){const s=new Site(c,-455,-7437,.21,1000),Y=s.y,A=s.all,N=s.near,r=c.rand(38),W=0xe6e5e0,FL=3.47;
   const T=['w672730542','w672730543'].map(id=>simple(s.poly(id),1.1)),TOP=[133,127];
   for(const[k,p]of T.entries()){const b=box(p),dz=k?-1:1,far=k?b.z0:b.z1,near=k?b.z1:b.z0,D=Math.abs(far-near),xs=k?-1:1,xf=k?b.x0:b.x1,xn=k?b.x1:b.x0,XD=Math.abs(xf-xn),n=Math.round(TOP[k]/FL);
     const at=(f:number)=>{const t=Math.pow(Math.floor(f/2)*2/n,1.15);let q=clip(p,0,-dz,-dz*(near+dz*lin(D,D*.62,t)));q=clip(q,-xs,0,-xs*(xn+xs*lin(XD,XD*.42,t)));return q};
-    for(let f=0;f<n;f++){if(f%8===0)await rest();const q=at(f),y=Y+f*FL;if(q.length<3)continue;const lo=f?y:Y-4;A.wall(inset(q,.5),lo,y+FL,curtain,0x323d42,[1.6,FL,.5,k*5+3]);A.wall(q,y+FL-.55,y+FL+.35,panel,W,[4.8,.9,.16,0]);A.cap(q,y+FL+.02,f%2?'concrete':'concrete',0xb9b7af);
+    for(let f=0;f<n;f++){if(f%8===0)await breath();const q=at(f),y=Y+f*FL;if(q.length<3)continue;const lo=f?y:Y-4;A.wall(inset(q,.5),lo,y+FL,curtain,0x323d42,[1.6,FL,.5,k*5+3]);A.wall(q,y+FL-.55,y+FL+.35,panel,W,[4.8,.9,.16,0]);A.cap(q,y+FL+.02,f%2?'concrete':'concrete',0xb9b7af);
       const m=centroid(q),e=around(q,Math.round(q.reduce((t,a,i)=>t+Math.hypot(a[0]-q[(i+1)%q.length][0],a[1]-q[(i+1)%q.length][1]),0)/4.9));e.forEach((g,i)=>{const ry=-Math.atan2(g.t[1],g.t[0]),cw=area(q)>0?1:-1,nx=g.t[1]*cw,nz=-g.t[0]*cw;N.box(.3,FL,.9,'plaster',0xdcdbd5,{x:g.p[0],y,z:g.p[1],ry,skip:'y'});if((i+f)%2===0){const d=1.1+(i*3+f)%3*.35;N.box(3.6,.28,2.2+d*.4,'plaster',0xcfcdc6,{x:g.p[0]+nx*d+g.t[0]*2.4,y:y-.1,z:g.p[1]+nz*d+g.t[1]*2.4,ry});N.box(3.6,1.15,.14,panel,W,{x:g.p[0]+nx*(d+1.1)+g.t[0]*2.4,y:y+.05,z:g.p[1]+nz*(d+1.1)+g.t[1]*2.4,ry,pane:[3.6,1.2,.16,0],skip:'x'});if(r()<.22)N.box(2.8,.6,.4,'rock',0x4f6e33,{x:g.p[0]+nx*(d+.9)+g.t[0]*2.4,y:y+1,z:g.p[1]+nz*(d+.9)+g.t[1]*2.4,ry})}});void m}
     // Solid white cores beside the bridges.
     const cx=s.loc([-458,-7437])[0];for(const o of[-11,9]){const z=near+dz*3;if(!inPoly(cx+o,z+dz*2,p))continue;A.box(5.5,TOP[k]+4+Math.abs(o),7,panel,0xebeae5,{x:cx+o,y:Y,z,pane:[5.5,FL,.22,0]})}

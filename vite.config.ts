@@ -1,7 +1,9 @@
+import {baySurvey} from './src/areas/marinabay/survey';
+import {packets} from './scripts/island/packets';
 import {defineConfig,type Plugin} from 'vite';
 import fs from 'node:fs';import path from 'node:path';import {createHash} from 'node:crypto';
 import {attachChat} from './server/chat.mjs';
-import {gunzipSync,gzipSync} from 'node:zlib';
+import {constants as zlibConstants,gunzipSync,gzipSync} from 'node:zlib';
 import {surveys} from './scripts/island/survey';
 import {foundations} from './scripts/island/foundations';
 import {asphalt} from './scripts/island/asphalt';
@@ -29,45 +31,46 @@ const marked=():Plugin=>{
   const extra=new Map<string,Uint8Array>();
   return {name:'sg-marks',config(_c,e){
     const squares:[string,number][]=[],supports:string[]=[];
+    let farAll=0;
     if(e.command==='build'){
       const {tiles,terrain}=JSON.parse(fs.readFileSync('public/island/index.json','utf8'));
       const {nx,nz}=terrain;
       const grid=gunzipSync(fs.readFileSync('public/island/terrain.bin'));
       if(grid.length!==2*nx*nz)throw new Error('Wrong terrain grid size');
       const heights=new Int16Array(grid.buffer,grid.byteOffset,nx*nz);
-      extra.set('slopes.gz',gzipSync(encodeHeights(heights,nx)));
+      extra.set('relief.gz',gzipSync(encodeHeights(heights,nx,terrain.sea??-30),{level:9,memLevel:9,strategy:zlibConstants.Z_FILTERED}));
       extra.set('asphalt.gz',asphalt(tiles));
       const base={...terrain,heights:Float32Array.from(heights,x=>x/10)};
-      for(const [key,data] of foundations(tiles,base)){
-        extra.set('support/'+key+'.gz',data);
-        supports.push(key)
-      }
       // Hand-built areas read mapped buildings, roads, land, spaces and trees.
       // Keep the full source for the lab and data tools.
       const {points,lines,...city}=JSON.parse(fs.readFileSync('data/areas/downtown.json','utf8'));
-      extra.set('downtown.json',Buffer.from(JSON.stringify(city)));
+      for(const [key,data] of foundations(tiles,base,city.buildings)){
+        extra.set('support/'+key+'.gz',data);
+        supports.push(key)
+      }
+      extra.set('downtown.json',Buffer.from(JSON.stringify(baySurvey(city))));
       for(const {key,data} of surveys(tiles))extra.set('survey/'+key+'.gz',data);
       for(const {key,size,data} of skyline()){
         extra.set('far/'+key.replace(',','_')+'.gz',data);
-        squares.push([key,size])
+        if(key==='all')farAll=size;
+        else squares.push([key,size])
       }
+      for(const {key,data} of packets(tiles))extra.set('t2/'+key+'.gz',data);
       marks={island:markOf('public/island',extra),tex:markOf('public/tex')}
     }else marks={};
-    return {define:{__MARKS__:JSON.stringify(marks),__FAR_SQUARES__:JSON.stringify(squares),__SUPPORT__:JSON.stringify(supports)}}
+    return {define:{__MARKS__:JSON.stringify(marks),__FAR_SQUARES__:JSON.stringify(squares),__FAR_ALL__:JSON.stringify(farAll),__SUPPORT__:JSON.stringify(supports)}}
   },generateBundle(){
     for(const [name,source] of extra)this.emitFile({type:'asset',fileName:'island/'+name,source})
   }}
 };
-/** The map itself starts to download beside the program, not after it: these are the files the first tile waits for (src/island/island.ts, `load`). */
+/** Start fetching the engine on laptops immediately. The app starts the map requests once and passes them to the game. */
 const ahead=():Plugin=>({name:'sg-ahead',transformIndexHtml:{order:'post',handler(_h,c){
   const files=Object.keys(c.bundle??{});
   if(!marks.island)return;
   // A template keeps the browser's preload scanner from fetching the world on phones.
-  /* Not the tile worker: no browser hands a preloaded module to a Worker, so its 387 KB came down twice. */const modules=files.filter(f=>/^assets\/main-[^/]*\.js$/.test(f));
-  const data=['downtown.json','index.json','slopes.gz','working.bin'].map(f=>'/v/'+marks.island+'/island/'+f);
+  const modules=files.filter(f=>/^assets\/main-[^/]*\.js$/.test(f));
   return [{tag:'template',attrs:{id:'game-assets'},children:[
-    ...modules.map(f=>({tag:'link',attrs:{rel:'modulepreload',href:'/'+f}})),
-    ...data.map(href=>({tag:'link',attrs:{rel:'preload',as:'fetch',crossorigin:'',href}}))
+    ...modules.map(f=>({tag:'link',attrs:{rel:'modulepreload',href:'/'+f}}))
   ]}];
 }}});
 /** Only the marks of this very build may be kept for good. Another mark comes from a page of an older or newer version, and would keep the wrong file under its name for a year. */

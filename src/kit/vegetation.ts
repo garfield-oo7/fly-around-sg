@@ -99,15 +99,36 @@ export class Vegetation{
     const roads=new PolyIndex(segs,24),hard=new PolyIndex(d.areas.filter(a=>HARD.test(a.kind)),32),lawn=new PolyIndex(d.areas.filter(a=>LAWN.test(a.kind)),32),bl=new PolyIndex(d.buildings.filter(b=>b.minH<2),32),sz=new Map<Zone,number>();for(const a of d.areas)sz.set(a,Math.abs(area(a.poly)));
     return this.freeFn=(x,z)=>{if(this.c.ground.shore(x,z)<.8)return false;for(const s of roads.near(x,z))if(segDist(x,z,s.a,s.b)<s.w)return false;if(bl.has(x,z))return false;let hz=1e12;for(const a of hard.near(x,z))if(inPoly(x,z,a.poly))hz=Math.min(hz,sz.get(a)!);if(hz<1e12){for(const a of lawn.near(x,z))if(sz.get(a)!<hz&&inPoly(x,z,a.poly))return true;return false}return true}}
   flush(){const n=this.n;this.n=[];if(n.length){const {m,d}=material();const keys=new Map<string,number>();let nv=0,ni=0;for(const p of n)for(const l of[0,1,2]){const k=p.k+p.v+l;if(keys.has(k))continue;keys.set(k,0);const g=plantGeometry(p.k,p.v,l);nv+=g.attributes.position.count;ni+=g.index!.count}
-      const mesh=new T.BatchedMesh(n.length*2,nv,ni,m);mesh.customDepthMaterial=d;mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;mesh.name='plants';
+      const mesh=new T.BatchedMesh(n.length*2,nv,ni,m);mesh.customDepthMaterial=d;mesh.castShadow=mesh.receiveShadow=true;mesh.name='plants';
       for(const p of n)for(const l of[0,1,2]){const k=p.k+p.v+l;if(!keys.get(k))keys.set(k,mesh.addGeometry(plantGeometry(p.k,p.v,l))+1)}
       n.forEach((p,i)=>{for(const j of[0,1]){const id=mesh.addInstance(keys.get(p.k+p.v+2)!-1);mesh.setMatrixAt(id,p.m);mesh.setColorAt(id,p.c);if(j)mesh.setVisibleAt(id,false);if(id!==i*2+j)throw new Error('plant order')}});
+      // The instances never move, but their selected meshes do change.
+      // Enclose every LOD at the exact transform stored in the batch.
+      const bounds=new T.Sphere(),one=new T.Sphere(),at=new T.Matrix4();
+      for(let i=0;i<n.length;i++){
+        const p=n[i];
+        mesh.getMatrixAt(i*2,at);
+        for(let l=0;l<3;l++){
+          mesh.getBoundingSphereAt(keys.get(p.k+p.v+l)!-1,one);
+          bounds.union(one.applyMatrix4(at))
+        }
+      }
+      mesh.boundingSphere=bounds;
       this.c.root.add(mesh);this.live.push({n,mesh,ids:keys,state:new Int16Array(n.length).fill(-1)})}
     if(this.lawns.length&&!this.blades){this.blades=new Blades(this.lawns,this.free(),(x,z)=>this.c.ground.height(x,z));this.c.root.add(this.blades.mesh)}this.last.set(1e9,0,0)}
   update(_dt:number,_t:number,cam:T.Vector3){uVeg.value.copy(cam);this.blades?.update(cam);if(this.last.distanceToSquared(cam)<.16)return;this.last.copy(cam);
-    for(const L of this.live)for(let i=0;i<L.n.length;i++){const p=L.n[i],K=KINDS[p.k],t=D[K.cls],d=Math.hypot(p.x-cam.x,p.y-cam.y,p.z-cam.z);let a=0,b=-1;const pad=.5;
-      if(d>t[2]+pad)a=-1;else if(d>t[1]+pad)a=2;else if(d>t[1]*(1-BAND)-pad){a=1;b=2}else if(d>t[0]+pad)a=1;else if(d>t[0]*(1-BAND)-pad){a=0;b=1}
-      const s=(a+1)*8+b+1;if(L.state[i]===s)continue;L.state[i]=s;const g=(l:number)=>L.ids.get(p.k+p.v+l)!-1;L.mesh.setVisibleAt(i*2,a>=0);if(a>=0)L.mesh.setGeometryIdAt(i*2,g(a));L.mesh.setVisibleAt(i*2+1,b>=0);if(b>=0)L.mesh.setGeometryIdAt(i*2+1,g(b))}}
+    for(const L of this.live){
+      let visible=false;
+      for(let i=0;i<L.n.length;i++){const p=L.n[i],K=KINDS[p.k],t=D[K.cls],d=Math.hypot(p.x-cam.x,p.y-cam.y,p.z-cam.z);let a=0,b=-1;const pad=.5;
+        if(d>t[2]+pad)a=-1;else if(d>t[1]+pad)a=2;else if(d>t[1]*(1-BAND)-pad){a=1;b=2}else if(d>t[0]+pad)a=1;else if(d>t[0]*(1-BAND)-pad){a=0;b=1}
+        if(a>=0)visible=true;
+        const s=(a+1)*8+b+1;if(L.state[i]===s)continue;L.state[i]=s;const g=(l:number)=>L.ids.get(p.k+p.v+l)!-1;L.mesh.setVisibleAt(i*2,a>=0);if(a>=0)L.mesh.setGeometryIdAt(i*2,g(a));L.mesh.setVisibleAt(i*2+1,b>=0);if(b>=0)L.mesh.setGeometryIdAt(i*2+1,g(b))
+      }
+      // With every LOD switched off, skip the whole batch in the
+      // camera, mirror and shadow passes. Continue updating it above.
+      L.mesh.visible=visible
+    }
+  }
 }
 const LAWN=/^(grass|park|garden|wood|forest|scrub|grassland|meadow|golf_course|heath|recreation_ground|village_green|nature_reserve)$/,HARD=/^(water|river|canal|basin|pool|lake|reservoir|fountain|parking|plaza|pedestrian|pitch|playground|pier|construction|track|beach|sand|shingle|bare_rock)$/;
 

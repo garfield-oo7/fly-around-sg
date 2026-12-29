@@ -7,7 +7,7 @@ import {rolldown} from 'rolldown'
 // Use the same extensionless TypeScript imports as the game.
 const dir = await mkdtemp(join(tmpdir(), 'fly-around-sg-'))
 try {
-  for (const test of ['terrain', 'bridge-ends', 'footbridges']) {
+  for (const test of ['terrain', 'bridge-ends', 'footbridges', 'coast', 'connection']) {
     const file = join(dir, test + '.mjs')
     const bundle = await rolldown({input: 'scripts/check/' + test + '.ts', platform: 'node'})
     try {

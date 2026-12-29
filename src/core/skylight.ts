@@ -7,6 +7,7 @@ const blank=new T.DataTexture(new Uint8Array([255,0,0,0]),1,1);blank.needsUpdate
 const zero=new T.DataTexture(new Uint8Array(4),1,1);zero.needsUpdate=true;
 export const skyUniforms={uSky:{value:blank as T.Texture},uSkyB:{value:new T.Vector4(0,0,0,0)},uWinC:{value:new T.Vector2()},uSunT:{value:zero as T.Texture}};
 Object.assign(glowUniforms,skyUniforms);
+export function installSkylight(){
 T.ShaderChunk.aomap_fragment+=`\n#ifdef USE_FOG\n{vec3 nw=inverseTransformDirection(normal,viewMatrix);float sv=max(sgSky(vFogW,nw),.36);/* Undersides are lit by the ground, not the sky. */sv=mix(sv,max(sv,.85),clamp(-nw.y,0.,1.));/* Shade on Singapore's roads is nearly neutral in photos: haze and cloud whiten the sky's light. */reflectedLight.indirectDiffuse*=sv*mix(vec3(1.09,1.,.83),vec3(1.),uNightK);reflectedLight.indirectSpecular*=mix(.35,1.,sv);
 #if defined(STANDARD) && NUM_SUN_LIGHTS > 0
   // Sunlit ground throws warm light back up: what keeps the shaded side of a building from going grey.
@@ -19,3 +20,4 @@ T.ShaderChunk.aomap_fragment+=`\n#ifdef USE_FOG\n{vec3 nw=inverseTransformDirect
   #ifdef USE_FOG
   directLight.color*=sgCloud(vFogW.xz)*sgSun(vFogW,inverseTransformDirection(normal,viewMatrix),max(smoothstep(250.,390.,distance(vFogW,cameraPosition)),step(480.,cameraPosition.y)));
   #endif`)}
+}

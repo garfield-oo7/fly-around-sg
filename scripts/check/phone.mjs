@@ -13,7 +13,7 @@ async function check(name,device){
   const ctx=await browser.newContext(devices[device]),p=await ctx.newPage(),errors=[]
   const slowTile=engine==='chromium'&&name==='sideways'
   let delayed=false
-  if(slowTile)await ctx.route('**/island/t/-3_0.gz*',async route=>{
+  if(slowTile)await ctx.route(/\/island\/t2?\/-3_0\.gz/,async route=>{
     delayed=true
     await new Promise(resolve=>setTimeout(resolve,5900))
     await route.continue()
@@ -56,7 +56,20 @@ async function check(name,device){
     })
     ok(!problems.length,'visible controls at least 44 points and separate '+JSON.stringify(problems))
   }
+  const skies=[],mapFiles=new Map(),names=['index.json','relief.gz','downtown.json','working.bin']
+  let started=false
+  ctx.on('request',r=>{
+    const path=new URL(r.url()).pathname
+    if(/\/sky-[^/]+\.webp$/.test(path))skies.push(path.split('/').pop())
+    if(/\/(?:island|tex)\/|\/(?:tile\.worker|main)-[\w-]+\.js$/.test(path))started=true
+    if(/\/island\/[^/]+$/.test(path)){
+      const name=path.split('/').pop()
+      if(names.includes(name))mapFiles.set(name,(mapFiles.get(name)??0)+1)
+    }
+  })
   await p.goto(url+'/?time=sunset',{waitUntil:'commit'})
+  await p.waitForFunction(()=>!!document.getElementById('continue')?.onclick)
+  ok(!started&&!await p.evaluate(()=>!!window.__sg),'no 3D engine or map fetched before Continue')
   await but('Continue anyway').tap()
   await p.waitForSelector('#load')
   if(slowTile){
@@ -76,6 +89,14 @@ async function check(name,device){
   await p.waitForFunction(()=>window.__sg?.ready()&&!document.querySelector('#load,#still'),null,{timeout:80000})
   await hud(false)
   await p.waitForFunction(()=>window.__sg.stats().tris>50000)
+  const sunset=await p.evaluate(()=>{
+    const e=__sg.game.env,h=e.skyHour()
+    const i=e.skies.findIndex(([hour])=>hour>h)
+    return [...new Set(e.skies.slice(i-1,i+1).map(([,file])=>'sky-'+file+'.webp'))].sort()
+  })
+  ok(sunset.length>0&&JSON.stringify(skies.sort())===JSON.stringify(sunset),'only the requested sunset skies '+skies)
+  if(await p.evaluate(()=>!!document.getElementById('game-assets')))
+    ok(names.every(name=>mapFiles.get(name)===1),'one request for each opening file '+JSON.stringify([...mapFiles]))
   await p.waitForFunction(()=>{
     const c=document.querySelector('.mini-map canvas')
     if(!c)return false

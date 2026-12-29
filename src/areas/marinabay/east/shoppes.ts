@@ -2,7 +2,7 @@ import * as T from 'three';
 import type {Pt,V3} from '../../../core/types';
 import {Signs} from '../../../kit/signs';
 import {Model,lamp,building,curtain,panel,curve,lin,cl,G,type EastCtx} from './util';import {Dots,bulb,spot} from '../lamps';import {towerGlass} from './towerglass';
-import {inPoly} from '../../../core/geo';
+import {box,inPoly} from '../../../core/geo';
 // The Shoppes, casino, Expo and theatres. From the water: shopfronts, a curved glass wall, a barrel canopy of white louvres hung
 // from leaning masts, a terrace of clipped trees, then roofs cut into steps like a fanned deck of cards, falling to the street.
 interface Shell{front:Pt[];bay:Pt[];street:Pt[];h:number[];foot:Pt[]}
@@ -76,7 +76,15 @@ function shell(c:EastCtx,m:Model,f:Model,S:Shell,seed:number){
   // Clipped trees along the terrace.
   for(let i=2;i<n-1;i+=3){const p=F(i,-12.2,TER);if(inPoly(p[0],p[2],S.foot)){m.box(2,.7,2,'concrete',0x8f8a80,{x:p[0],y:p[1],z:p[2]});c.kit.veg.add('frangipani',p[0],p[2],{y:p[1]+.6,h:5.6,solid:false})}}
   // Groves on the forecourt: palms two and three deep whose crowns touch, with a broad tree at each break, as the photos show.
-  {const r=c.rand(seed*7),wet=(x:number,z:number)=>c.world.terrain(x,z)===null||c.data.buildings.some(b=>!S_IDS.has(b.id)&&Math.hypot(b.poly[0][0]-x,b.poly[0][1]-z)<40&&inPoly(x,z,b.poly));
+  {const r=c.rand(seed*7),bounds=box(q.map(p=>[p.x,p.z]));
+    // The planting strip is less than 17 m from the curve. wet() only
+    // considers buildings with a first vertex within another 40 m.
+    const nearby=c.data.buildings.filter(b=>{
+      if(S_IDS.has(b.id))return false;
+      const [x,z]=b.poly[0];
+      return x>=bounds.x0-60&&x<=bounds.x1+60&&z>=bounds.z0-60&&z<=bounds.z1+60
+    });
+    const wet=(x:number,z:number)=>c.world.terrain(x,z)===null||nearby.some(b=>Math.hypot(b.poly[0][0]-x,b.poly[0][1]-z)<40&&inPoly(x,z,b.poly));
     for(let i=3;i<n-3;){const len=8+Math.floor(r()*7);for(let k=0;k<len&&i+k<n-3;k+=1.55)for(const w of[9.2,12.6,16]){if(r()<.18)continue;const p=F(i+k+(r()-.5)*.8,w+(r()-.5)*1.1,0);if(!wet(p[0],p[2])){c.kit.veg.add('coconut',p[0],p[2],{h:7.4+r()*2.6,spread:1.15,solid:r()<.5});if(w<12||(p[0]*7.3+p[2])%1>.4)spot(c,p[0]-.5,p[2],3.6,.95)}}
       const p=F(i+len+1.6,12.5,0);if(!wet(p[0],p[2]))c.kit.veg.add(r()<.5?'angsana':'raintree',p[0],p[2],{h:11+r()*3.5,spread:.72});i+=len+4}}
   return bays}

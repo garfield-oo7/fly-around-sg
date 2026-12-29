@@ -6,12 +6,86 @@ import type {Pt} from '../core/types';
 /* Cars, buses, boats and ships. Every one in an area shares a single multi-draw: callers move plain Object3D handles and the
    fleet copies their matrices. Wheels turn by the distance a handle has moved. Models face north (-z), origin on the road or waterline. */
 export type VehicleKind='sedan'|'suv'|'van'|'taxi'|'busred'|'busgreen'|'bumboat'|'containership'|'tanker';
-const col=(h:number)=>new T.Color(h);
+const paintColor=new T.Color(),normalMatrix=new T.Matrix3();
 /** Surface: [roughness, metalness]. Glow: 0 none, 1 headlight, 2 tail light, 3 warm sign or lantern, 4 cabin light. */
 interface Sf{r?:number;m?:number;g?:number;paint?:number;wheel?:[number,number]}
 export class Build{
-  p:number[]=[];n:number[]=[];c:number[]=[];m:number[]=[];x:number[]=[];
-  add(geo:T.BufferGeometry,color:number,s:Sf={},at:T.Matrix4|null=null){const g=geo.index?geo.toNonIndexed():geo;if(!g.attributes.normal)g.computeVertexNormals();if(at)g.applyMatrix4(at);const P=g.attributes.position.array,N=g.attributes.normal.array,k=col(color),R=s.r??.5,M=s.m??0,G=s.g??0,Q=s.paint??0,u=s.wheel?.[0]??0,v=s.wheel?.[1]??0,w=s.wheel?1:0;for(let i=0;i<P.length;i+=3){this.p.push(P[i],P[i+1],P[i+2]);this.n.push(N[i],N[i+1],N[i+2]);this.c.push(k.r,k.g,k.b);this.m.push(R,M,G,Q);this.x.push(u,v,w)}return this}
+  // Indices expand straight into the growing body. Expose only the written
+  // range for a panel to edit its shader coordinates before the next add().
+  private positions=new Float32Array(2048*3);
+  private normals=new Float32Array(2048*3);
+  private colors=new Float32Array(2048*3);
+  private surfaces=new Float32Array(2048*4);
+  private extra=new Float32Array(2048*3);
+  private vn=0;
+  // A panel reads these views for each vertex it writes.
+  private points?:Float32Array;
+  private coords?:Float32Array;
+  get p(){return this.points??=this.positions.subarray(0,this.vn*3)}
+  get n(){return this.normals.subarray(0,this.vn*3)}
+  get c(){return this.colors.subarray(0,this.vn*3)}
+  get m(){return this.surfaces.subarray(0,this.vn*4)}
+  get x(){return this.coords??=this.extra.subarray(0,this.vn*3)}
+  private grow(need:number){
+    let cap=this.positions.length/3;
+    if(need<=cap)return;
+    while(cap<need)cap*=2;
+    const p=new Float32Array(cap*3);p.set(this.positions);this.positions=p;
+    const n=new Float32Array(cap*3);n.set(this.normals);this.normals=n;
+    const c=new Float32Array(cap*3);c.set(this.colors);this.colors=c;
+    const m=new Float32Array(cap*4);m.set(this.surfaces);this.surfaces=m;
+    const x=new Float32Array(cap*3);x.set(this.extra);this.extra=x;
+  }
+  add(geo:T.BufferGeometry,color:number,s:Sf={},at:T.Matrix4|null=null){
+    let g=geo;
+    if(!g.attributes.normal){
+      if(g.index)g=g.toNonIndexed();
+      g.computeVertexNormals();
+    }
+    const idx=g.index?.array,P=g.attributes.position.array,N=g.attributes.normal.array;
+    const vc=idx?g.index!.count:g.attributes.position.count;
+    const start=this.vn,end=start+vc;
+    if(end*3>this.positions.length)this.grow(end);
+    this.vn=end;this.points=this.coords=undefined;
+    paintColor.setHex(color);
+    const cr=paintColor.r,cg=paintColor.g,cb=paintColor.b,R=s.r??.5,M=s.m??0,G=s.g??0,Q=s.paint??0,u=s.wheel?.[0]??0,v=s.wheel?.[1]??0,w=s.wheel?1:0;
+    const op=this.positions,on=this.normals,oc=this.colors,om=this.surfaces,ox=this.extra;
+    if(at){
+      const me=at.elements;
+      normalMatrix.getNormalMatrix(at);
+      const ne=normalMatrix.elements;
+      const m0=me[0],m1=me[1],m2=me[2],m3=me[3],m4=me[4],m5=me[5],m6=me[6],m7=me[7],m8=me[8],m9=me[9],m10=me[10],m11=me[11],m12=me[12],m13=me[13],m14=me[14],m15=me[15];
+      const n0=ne[0],n1=ne[1],n2=ne[2],n3=ne[3],n4=ne[4],n5=ne[5],n6=ne[6],n7=ne[7],n8=ne[8];
+      for(let i=0;i<vc;i++){
+        const si=(idx?idx[i]:i)*3,o3=(start+i)*3;
+        const px=P[si],py=P[si+1],pz=P[si+2];
+        const invW=1/(m3*px+m7*py+m11*pz+m15);
+        op[o3]=(m0*px+m4*py+m8*pz+m12)*invW;
+        op[o3+1]=(m1*px+m5*py+m9*pz+m13)*invW;
+        op[o3+2]=(m2*px+m6*py+m10*pz+m14)*invW;
+        const nx=N[si],ny=N[si+1],nz=N[si+2];
+        const tx=n0*nx+n3*ny+n6*nz,ty=n1*nx+n4*ny+n7*nz,tz=n2*nx+n5*ny+n8*nz;
+        const invL=1/(Math.sqrt(tx*tx+ty*ty+tz*tz)||1);
+        on[o3]=tx*invL;on[o3+1]=ty*invL;on[o3+2]=tz*invL;
+      }
+    }else if(idx){
+      for(let i=0;i<vc;i++){
+        const si=idx[i]*3,off=(start+i)*3;
+        op[off]=P[si];op[off+1]=P[si+1];op[off+2]=P[si+2];
+        on[off]=N[si];on[off+1]=N[si+1];on[off+2]=N[si+2]
+      }
+    }else{
+      op.set(P.subarray(0,vc*3),start*3);
+      on.set(N.subarray(0,vc*3),start*3)
+    }
+    for(let i=start;i<end;i++){
+      const o3=i*3,o4=i*4;
+      oc[o3]=cr;oc[o3+1]=cg;oc[o3+2]=cb;
+      om[o4]=R;om[o4+1]=M;om[o4+2]=G;om[o4+3]=Q;
+      ox[o3]=u;ox[o3+1]=v;ox[o3+2]=w
+    }
+    return this
+  }
   box(w:number,h:number,d:number,x:number,y:number,z:number,color:number,s:Sf={},rx=0,ry=0,rz=0){return this.add(new T.BoxGeometry(w,h,d),color,s,new T.Matrix4().makeRotationFromEuler(new T.Euler(rx,ry,rz)).setPosition(x,y,z))}
   round(w:number,h:number,d:number,r:number,x:number,y:number,z:number,color:number,s:Sf={},seg=2){return this.add(new RoundedBoxGeometry(w,h,d,seg,r),color,s,new T.Matrix4().makeTranslation(x,y,z))}
   bar(a:number[],b:number[],r:number,color:number,s:Sf={},seg=6){const A=new T.Vector3(...a),B=new T.Vector3(...b),d=B.clone().sub(A),l=d.length();return this.add(new T.CylinderGeometry(r,r,l,seg),color,s,new T.Matrix4().compose(A.add(B).multiplyScalar(.5),new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),d.normalize()),new T.Vector3(1,1,1)))}
@@ -23,7 +97,7 @@ export class Build{
     for(let i=0;i<5;i++){const a=i/5*6.283;this.add(new T.BoxGeometry(.02,r*.56,r*.2),0xb9bdc1,{r:.3,m:.8,wheel:wh},new T.Matrix4().makeTranslation(x+(w/2+.03)*s,y+Math.cos(a)*r*.33,z+Math.sin(a)*r*.33).multiply(new T.Matrix4().makeRotationX(a)))}return this}
   /** Plain block letters from bars, in the plane x = const or z = const. */
   text(t:string,h:number,put:(u:number,v:number)=>[number,number,number],color:number,s:Sf,th=h*.075){const L:Record<string,number[][]>={T:[[0,1,1,1],[.5,1,.5,0]],A:[[0,0,.5,1],[.5,1,1,0],[.2,.38,.8,.38]],X:[[0,0,1,1],[0,1,1,0]],I:[[.5,0,.5,1]]};const w=h*.62,g=h*.2,W=t.length*(w+g)-g;[...t].forEach((c,i)=>{for(const[a,b,d,e]of L[c]??[])this.bar(put(i*(w+g)+a*w-W/2,b*h),put(i*(w+g)+d*w-W/2,e*h),th,color,s,4)});return this}
-  done(){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(this.p,3));g.setAttribute('normal',new T.Float32BufferAttribute(this.n,3));g.setAttribute('color',new T.Float32BufferAttribute(this.c,3));g.setAttribute('aM',new T.Float32BufferAttribute(this.m,4));g.setAttribute('aX',new T.Float32BufferAttribute(this.x,3));return g}
+  done(){const g=new T.BufferGeometry(),l3=this.vn*3,l4=this.vn*4;g.setAttribute('position',new T.BufferAttribute(this.positions.slice(0,l3),3));g.setAttribute('normal',new T.BufferAttribute(this.normals.slice(0,l3),3));g.setAttribute('color',new T.BufferAttribute(this.colors.slice(0,l3),3));g.setAttribute('aM',new T.BufferAttribute(this.surfaces.slice(0,l4),4));g.setAttribute('aX',new T.BufferAttribute(this.extra.slice(0,l3),3));return g}
 }
 const PAINT:Sf={r:.28,m:.25,paint:1},GLASS:Sf={r:.07,m:.55},BLACK:Sf={r:.7},CHROME:Sf={r:.2,m:.9},LIT=(g:number):Sf=>({r:.3,g});
 function ship(tank:boolean){

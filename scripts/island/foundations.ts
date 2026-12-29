@@ -2,8 +2,9 @@ import {deepStrictEqual} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {gunzipSync,gzipSync} from 'node:zlib';
 import {sites} from '../../src/landmarks/sites';
+import {mastAnchor} from '../../src/areas/raffles/towers/masts';
 import {beachZone} from '../../src/core/ground';
-import type {TerrainData} from '../../src/core/types';
+import type {Building,TerrainData} from '../../src/core/types';
 import {bedded,whole} from '../../src/kit/estate';
 import {halls} from '../../src/kit/hawker';
 import {attachNames} from '../../src/kit/shopfronts';
@@ -15,6 +16,7 @@ import {pools} from '../../src/island/pools';
 import {levelled,eased} from '../../src/island/level';
 import {joinHeights} from '../../src/island/rim';
 import {heightGrid,readFoundation} from '../../src/island/foundations';
+import {gridHeight} from '../../src/island/terrain';
 
 function pack(t:TerrainData,i:number,j:number,H:Float32Array){
   const survey=new Uint8Array(heightGrid(t).buffer),graded=new Uint8Array(H.buffer);
@@ -26,8 +28,9 @@ function pack(t:TerrainData,i:number,j:number,H:Float32Array){
 }
 
 /** A distant tower only samples the finished four-metre grid. Do the
- * terrain work in tile.worker.hot up front for those few squares. */
-export function foundations(tiles:[number,number][],terrain:TerrainData){
+ * terrain work in tile.worker.hot up front for those few squares, and
+ * bake exact ground heights for rooftop masts that stand outside Marina Bay. */
+export function foundations(tiles:[number,number][],terrain:TerrainData,buildings:Building[]=[]){
   const root='public/island/',json=(name:string)=>JSON.parse(readFileSync(root+name+'.json','utf8'));
   const zipped=(name:string)=>JSON.parse(gunzipSync(readFileSync(root+name)).toString());
   const zones=zipped('zones.bin'),rims=JSON.parse(readFileSync('src/island/rims.json','utf8'));
@@ -37,9 +40,18 @@ export function foundations(tiles:[number,number][],terrain:TerrainData){
     for(let j=Math.floor((z-h)/512);j<=Math.floor((z+h)/512);j++)
       for(let i=Math.floor((x-w)/512);i<=Math.floor((x+w)/512);i++)wanted.add(i+'_'+j)
   }
+  const anchors=new Map<string,{b:Building;x:number;z:number}[]>();
+  for(const b of buildings){
+    const p=mastAnchor(b);
+    if(!p)continue;
+    const k=Math.floor(p[0]/512)+'_'+Math.floor(p[1]/512);
+    let list=anchors.get(k);
+    if(!list)anchors.set(k,list=[]);
+    list.push({b,x:p[0],z:p[1]})
+  }
   for(const [i,j] of tiles){
     const k=i+'_'+j;
-    if(!wanted.has(k))continue;
+    if(!wanted.has(k)&&!anchors.has(k))continue;
     const raw=zipped('t/'+k+'.gz');
     zoned(raw,zones[k]);alignFootpaths(raw);cityBank(raw);
     const d=toRegion(raw);
@@ -51,7 +63,8 @@ export function foundations(tiles:[number,number][],terrain:TerrainData){
     const t=localTerrain(terrain,i,j),grade=levelled(t,d,i*512,j*512);
     const H=heightGrid(eased(grade,bedded(t,grade,d,halls(d.buildings)),d));
     joinHeights(H,i,j,rims);
-    result.set(k,pack(t,i,j,H))
+    if(wanted.has(k))result.set(k,pack(t,i,j,H));
+    for(const a of anchors.get(k)??[])a.b.mastBase=gridHeight(H,a.x-i*512,a.z-j*512)
   }
   return result
 }

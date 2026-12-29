@@ -1,8 +1,10 @@
+import {startOpening,cancelOpening} from './island/opening';
 import './ui/style.css';
 import './ui/phone.css';
 
 function startGame(){
   import('./main').catch(e=>{
+    cancelOpening();
     console.error(e);
     document.getElementById('load')!.textContent='Could not load the 3D view. Reload the page to try again.';
   });
@@ -48,6 +50,17 @@ if(phone){
     phone.remove();
     document.getElementById('game')!.hidden=false;
     (window as any).__sgStill?.();
+    // Give the program the line first. If module preloads are unavailable,
+    // main.ts starts these same requests when it runs.
+    const list=document.querySelector<HTMLTemplateElement>('#game-assets')?.content;
+    const main=list?.querySelector<HTMLLinkElement>('link[rel="modulepreload"]');
+    if(main){
+      main.onload=startOpening;
+      document.head.append(main)
+    }
     startGame();
   };
-}else startGame();
+}else{
+  startOpening();
+  startGame()
+}

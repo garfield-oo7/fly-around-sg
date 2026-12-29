@@ -4,7 +4,7 @@ import {rect} from '../../landmarks/roofs';
 /* Raffles Place on foot: the lawn between two station entrances that wear the front of the old John Little store, granite walks, and lit lobbies. */
 export const ENTRANCES=['w106193387','w106193391'];
 /** Hands one frame's unfinished pieces to another, so both flush as the same few meshes. */
-function hand(from:Site,to:Site){from.group.updateMatrix();to.group.updateMatrix();const M=to.group.matrix.clone().invert().multiply(from.group.matrix);for(const k of['all','near'] as const){const a=(from[k] as any).bins as Map<T.Material,{g:T.BufferGeometry[]}>,b=(to[k] as any).bins as typeof a;for(const[m,q]of a){for(const g of q.g)g.applyMatrix4(M);const have=b.get(m);if(have)have.g.push(...q.g);else b.set(m,q)}a.clear()}from.group.removeFromParent()}
+function hand(from:Site,to:Site){from.group.updateMatrix();to.group.updateMatrix();const M=to.group.matrix.clone().invert().multiply(from.group.matrix);for(const k of['all','near'] as const)from[k].handTo(to[k],M);from.group.removeFromParent()}
 /** Station entrance as a small classical pavilion: three arches under a scrolled gable, glass roof behind. Front is local -z. */
 function pavilion(c:Ctx,to:Site,id:string,h:number,exit:string){const P=ring(id),m=P.reduce((a,p)=>[a[0]+p[0]/P.length,a[1]+p[1]/P.length] as Pt,[0,0] as Pt),s=new Site(c,m[0],m[1],h,420),A=s.all,N=s.near,Y=s.y,W=0xe8dfc9,T1=0xf6f2e6,w=11.4,d=21,z0=-d/2;
   // Front wall in piers, so the arches are real openings.

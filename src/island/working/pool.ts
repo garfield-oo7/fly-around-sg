@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {uniforms} from '../../core/env';import {glowUniforms} from '../../core/glow';
+import {FOG_FRAGMENT,uniforms} from '../../core/env';import {glowUniforms} from '../../core/glow';
 import type {Pen} from './pen';
 /* Every solid thing of the working island in one draw call. Models are cut into pieces of 64 triangles that live in two textures.
    One drawn instance is one piece of one object: the vertex shader looks its corners up, so any mix of ships, cranes and tanks at any
@@ -70,8 +70,8 @@ const LOOK=`{float k=floor(vC.a*255.+.5);vec3 c=vC.rgb;sgR=.62;sgM=0.;sgE=vec3(0
       float l=mix(on*fa*fa*4.6*(.30+.70*max(0.,-dot(dv/max(dl,.01),vNo))),vS.y*.21,far);sgE+=c*l*(r2<.28?vec3(1.,.53,.18):vec3(1.,.80,.52));}}
   diffuseColor.rgb=c;}`;
 /** The pool works out its own night light, so the common hook leaves it alone. */
-const HOOK='if(uNightK>.01){vec3 fn';if(!T.ShaderChunk.fog_fragment.includes(HOOK))throw new Error('working: the night light of glow.ts has a new text, so the yards would be lit twice');
-const OWN=T.ShaderChunk.fog_fragment.replace(HOOK,'if(false){vec3 fn');
+const HOOK='if(uNightK>.01){vec3 fn';if(!FOG_FRAGMENT.includes(HOOK))throw new Error('working: the night light of glow.ts has a new text, so the yards would be lit twice');
+const OWN=FOG_FRAGMENT.replace(HOOK,'if(false){vec3 fn');
 export class Pool{
   mesh:T.Mesh;ready=false;drawn=0;private P:number[]=[];private N:number[]=[];private C:number[]=[];private cut=0;models:Model[]=[];
   private o:{m:number;p:Pose;y0:number}[]=[];private O!:Float32Array;private A:T.InstancedBufferAttribute;private B:T.InstancedBufferAttribute;private D:T.InstancedBufferAttribute;private geo=new T.InstancedBufferGeometry();private uni={tP:{value:null as T.Texture|null},tC:{value:null as T.Texture|null}};

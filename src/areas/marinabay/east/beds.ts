@@ -1,18 +1,43 @@
+import {X0,X1,Z0,Z1,nearBeds,besideBeds} from '../survey';
 import * as T from 'three';
 import type {Ctx,Pt} from '../../../core/types';
-import {inPoly,segDist} from '../../../core/geo';
+import {segDist} from '../../../core/geo';
 import {field} from '../../marinasouth/sheet';
 import {TREES} from './grove';import {Model} from './util';import {spot} from '../lamps';
 /* Planting of Bay South. Between the paths the Gardens are not lawn but drifts of low plants, with shrubs, palms and small trees standing
    in them. The beds fill whatever the map leaves free of paths, water, buildings, plazas and the few open lawns. */
-const X0=655,X1=1236,Z0=-104,Z1=452,S=3;
+const S=3;
 /** Lawns people sit on: x, z, radius. */
 const LAWN:[number,number,number][]=[[923,190,27],[886,405,25],[683,85,46],[836,212,20],[765,400,40],[995,255,24],[1140,225,44]];
-export function buildBeds(c:Ctx){const d=c.data,n=Math.ceil((X1-X0)/S)+1,m=Math.ceil((Z1-Z0)/S)+1,D=new Float32Array(n*m).fill(30),R=30;
-  const near=(p:Pt[])=>p.some(q=>q[0]>X0-40&&q[0]<X1+40&&q[1]>Z0-40&&q[1]<Z1+40);
+export function buildBeds(c:Ctx){const d=c.data,n=Math.ceil((X1-X0)/S)+1,m=Math.ceil((Z1-Z0)/S)+1,R=10,D=new Float32Array(n*m).fill(R);
+  // bed() subtracts half a metre and caps its result at 9. No greater
+  // distance changes the planting, including the noise threshold at 6.
   const seg=(a:Pt,b:Pt,w:number)=>{const i0=Math.max(0,Math.floor((Math.min(a[0],b[0])-w-R-X0)/S)),i1=Math.min(n-1,Math.ceil((Math.max(a[0],b[0])+w+R-X0)/S)),j0=Math.max(0,Math.floor((Math.min(a[1],b[1])-w-R-Z0)/S)),j1=Math.min(m-1,Math.ceil((Math.max(a[1],b[1])+w+R-Z0)/S));for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*n+i,q=segDist(X0+i*S,Z0+j*S,a,b)-w;if(q<D[k])D[k]=q}};
-  const solid=(p:Pt[],pad:number)=>{if(!near(p))return;for(let i=0;i<p.length;i++)seg(p[i],p[(i+1)%p.length],pad);let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9;for(const q of p){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);z0=Math.min(z0,q[1]);z1=Math.max(z1,q[1])}const i1=Math.min(n-1,Math.ceil((x1-X0)/S)),j1=Math.min(m-1,Math.ceil((z1-Z0)/S));for(let j=Math.max(0,Math.floor((z0-Z0)/S));j<=j1;j++)for(let i=Math.max(0,Math.floor((x0-X0)/S));i<=i1;i++)if(inPoly(X0+i*S,Z0+j*S,p))D[j*n+i]=-9};
-  for(const r of d.roads)if(!r.tunnel&&near(r.pts))for(let i=1;i<r.pts.length;i++)seg(r.pts[i-1],r.pts[i],r.width/2+.5);
+  // The same even-odd test as inPoly, sharing crossings along each row.
+  const crossings:number[]=[];
+  const solid=(p:Pt[],pad:number)=>{
+    if(!nearBeds(p))return;
+    let lo=Infinity,hi=-Infinity;
+    for(let i=0;i<p.length;i++){
+      seg(p[i],p[(i+1)%p.length],pad);
+      lo=Math.min(lo,p[i][1]);hi=Math.max(hi,p[i][1])
+    }
+    for(let j=Math.max(0,Math.floor((lo-Z0)/S));j<m&&Z0+j*S<hi;j++){
+      const z=Z0+j*S;
+      crossings.length=0;
+      for(let i=0,k=p.length-1;i<p.length;k=i++){
+        const a=p[i],b=p[k];
+        if((a[1]>z)!==(b[1]>z))crossings.push((b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])
+      }
+      crossings.sort((a,b)=>a-b);
+      for(let k=0;k+1<crossings.length;k+=2){
+        const left=crossings[k],right=crossings[k+1];
+        for(let i=Math.max(0,Math.floor((left-X0)/S));i<n&&X0+i*S<right;i++)
+          if(X0+i*S>=left)D[j*n+i]=-9
+      }
+    }
+  };
+  for(const r of d.roads)if(besideBeds(r))for(let i=1;i<r.pts.length;i++)seg(r.pts[i-1],r.pts[i],r.width/2+.5);
   for(const a of d.areas)if(/water|canal|plaza|parking|fountain|pool|construction|pitch|playground/.test(a.kind))solid(a.poly,1.2);for(const b of d.buildings)if(!b.part)solid(b.poly,1.6);
   for(const[x,z,,w]of TREES)solid(Array.from({length:12},(_,i)=>[x+Math.cos(i*.5236)*w*.2,z+Math.sin(i*.5236)*w*.2] as Pt),2);
   const r=c.rand(613),hash=(x:number,z:number)=>{const s=Math.sin(x*127.1+z*311.7)*43758.5453;return s-Math.floor(s)},vn=(x:number,z:number)=>{const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j,a=u*u*(3-2*u),b=v*v*(3-2*v);return(hash(i,j)*(1-a)+hash(i+1,j)*a)*(1-b)+(hash(i,j+1)*(1-a)+hash(i+1,j+1)*a)*b};

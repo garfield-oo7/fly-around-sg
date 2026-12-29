@@ -1,4 +1,4 @@
-import * as T from 'three';import {breathe} from '../../core/pace';
+import * as T from 'three';import {segDist} from '../../core/geo';import {breathe} from '../../core/pace';
 import {buildBuildings} from '../../kit/buildings';import {Wakes} from '../../island/working/marks';
 import {Site,Spot,lin,off,shell,street,wall,type Ctx,type Pt,type V3} from './kit';import type {Sample} from './map';
 import {uniforms} from '../../core/env';import {Dots,LAMP_GLSL,bulb,lampNo} from '../marinabay/lamps';
@@ -117,13 +117,21 @@ function terrace(s:Site,x:number,z:number,h:number,y:number,w:number,d:number,k:
   S.solid(w,d,2.4);s.glow(S.p(0,0,0)[0],S.p(0,0,0)[2],5,0xffcf98,.9)}
 /** Stone stairs cut into the river wall, down to where lighters once unloaded. */
 function landing(s:Site,x:number,z:number,h:number,y:number,n=8){const S=new Spot(s,x,z,h,y);for(let i=0;i<n;i++)S.box(s.all,.36,y+1.2-i*.24,1.5,'quay',0x8d9087,-n*.18+i*.36,-y-1.2,-.76);S.box(s.all,1.6,y+1.2-n*.24+.02,1.5,'quay',0x83867c,n*.18+.62,-y-1.2,-.76);S.box(s.all,n*.36+1.9,.32+y+.9-n*.12,.22,'quay',0x8d9087,.4,-y-.9,-1.6)}
+// The streets can arrive after this model. Reserve the UOB rail, the
+// two plaza planters and the footpath lamp before drawing from the same
+// random sequence for both the loose tables and the restaurant terraces.
+const quayRail:[Pt,Pt]=[[-611.3,-86.5],[-542.8,-74.8]];
+const quayPosts=[[-468.268,-88.078,.75],[-730.323,-243.584,.75],[-677.267,-142.852,.09]];
+function reserved(x:number,z:number,r:number){
+  return segDist(x,z,...quayRail)<r||quayPosts.some(([u,v,size])=>Math.hypot(x-u,z-v)<r+size)
+}
 /** Boat Quay: a terrace to each restaurant between the walk and the water, iron lamps, boats tied up below, and two more under way. */
 export async function boatquay(c:Ctx){const s=new Site(c,-640,-150,0,420),L:Sample[]=[...street('boatquay'),/* The survey stops short of Elgin Bridge; the walk goes on along the wall. */...Array.from({length:12},(_,i):Sample=>[-733.8-1.189*(i+1),-338.7-4.857*(i+1),-.24,5,60,5,60])],r=c.rand(3),C=[0x8a2f2a,0x2f5a4c,0xe6dcc4,0x274a7a,0xb5652f];let k=0;
   // Below the towers the walk is wide and open: loose tables only.
-  await breathe();for(let i=4;i<47;i++){const q=L[i];if(i%9>6||EDGE[i]<5)continue;const p=off(q,Math.min(EDGE[i]-2.1,5.4)),g=c.ground(p[0],p[1]);if(g<1||c.world.blocked(p[0],p[1],g,1.1))continue;cafe(s,p[0],p[1],q[2]+r()*.4,C[(k++/3|0)%5])}
+  await breathe();for(let i=4;i<47;i++){const q=L[i];if(i%9>6||EDGE[i]<5)continue;const p=off(q,Math.min(EDGE[i]-2.1,5.4)),g=c.ground(p[0],p[1]);if(g<1||reserved(...p,1.1)||c.world.blocked(p[0],p[1],g,1.1))continue;cafe(s,p[0],p[1],q[2]+r()*.4,C[(k++/3|0)%5])}
   // The old houses. Terraces of ten to fifteen metres, one after another, with a way through to the water between some.
   await breathe();let i=49;while(i<108){const n=2+(r()*2|0),e=Math.min(108,i+n),A=L[i],B=L[e],ea=Math.min(...EDGE.slice(i,e+1)),far=ea-.75,near=Math.max(1.35,far-4.6),a=off(A,(far+near)/2),b=off(B,(far+near)/2),w=Math.hypot(b[0]-a[0],b[1]-a[1])-1.1,x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=c.ground(x,z);
-    if(y>.9&&w>4&&!c.world.blocked(x,z,y,1))terrace(s,x,z,Math.atan2(b[0]-a[0],-(b[1]-a[1]))+Math.PI/2,y+.02,w,far-near,k,r);k++;
+    if(y>.9&&w>4&&!reserved(x,z,1)&&!c.world.blocked(x,z,y,1))terrace(s,x,z,Math.atan2(b[0]-a[0],-(b[1]-a[1]))+Math.PI/2,y+.02,w,far-near,k,r);k++;
     const l=off(B,Math.min(EDGE[e]-.95,far));if(e%2)c.kit.props.lamp(l[0],l[1],B[2]-Math.PI/2,'heritage');i=e+(r()<.25?1:0)}
   await breathe();quayLamps(c,L.slice(6,112).filter((_,i)=>i%3===0).map((q,i)=>off(q,EDGE[6+i*3]-1.1)),4.2,[0xffb45c,0xffcf92,0xffc070,0xffe0b0,0xff7a3c,0xff5040,0x7ad0ff,0xffcf92],72);
   await breathe();for(const q of[63,84]){const w=off(L[q],EDGE[q]+.02);landing(s,w[0],w[1],L[q][2]+Math.PI/2,Math.max(1.4,c.ground(...off(L[q],EDGE[q]-1.5)))+.1)}

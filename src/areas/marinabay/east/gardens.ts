@@ -1,3 +1,4 @@
+import {skywayId} from '../survey';
 import * as T from 'three';
 import type {Pt,V3} from '../../../core/types';
 import {uniforms} from '../../../core/env';
@@ -8,7 +9,7 @@ import {LAMP_GLSL,TREE_GLSL,lampNo} from '../lamps';import {livingWall} from '..
 import {TREES} from './grove';
 // Gardens by the Bay: the Supertrees with their planted trunks and branching crowns, the skyway slung between two of them,
 // the two glass domes under white arches, and the Dragonfly Bridge.
-export const GARDEN_WAYS=['w171142596','w741171247','w687861971','w687861972','w687912612','w687915906'];
+export const GARDEN_WAYS=['w171142596','w741171247','w687861971','w687861972','w687912612',skywayId];
 let bm:T.MeshStandardMaterial|undefined;
 /** Crown steel. Lamps at the foot of the funnel colour the branches and fade towards their tips. The ribs on the trunk only catch the light that washes the plants. */
 export function branch(){if(bm)return bm;const m=bm=new T.MeshStandardMaterial({vertexColors:true,roughness:.5,metalness:.35});m.name='branch';m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,uniforms);
@@ -44,7 +45,7 @@ const stand=(c:EastCtx,k:number)=>{const t=TREES[k];return new T.Matrix4().compo
 /** Each tree takes the detailed version when the viewer is close to it, and the light one otherwise. */
 function sortTrees(c:EastCtx){const at=TREES.map((_,k)=>stand(c,k)),near=TREES.map(()=>false);return(p:T.Vector3)=>{let changed=false;TREES.forEach((t,k)=>{const n=Math.hypot(p.x-t[0],p.z-t[1])<NEAR[near[k]?1:0];if(n!==near[k]){near[k]=n;changed=true}});if(!changed)return;
   sets.forEach((set,far)=>{const on=at.filter((_,k)=>near[k]===!far);for(const i of set){on.forEach((m,n)=>i.setMatrixAt(n,m));i.count=on.length;i.visible=on.length>0;i.instanceMatrix.needsUpdate=true}})}}
-function skyway(c:EastCtx,m:Model,f:Model){const all=roadPts(c,'w687915906');if(all.length<30)return;const y=c.ground(883,338)+21.5;
+function skyway(c:EastCtx,m:Model,f:Model){const all=roadPts(c,skywayId);if(all.length<30)return;const y=c.ground(883,338)+21.5;
   // The mapped way loops round both trees; the walk itself runs between the loops.
   const near=(x:number,z:number,from=0)=>{let b=from,d=1e9;for(let i=from;i<all.length;i++){const e=Math.hypot(all[i][0]-x,all[i][1]-z);if(e<d-.01){d=e;b=i}}return b},i0=near(850.2,366.9),i1=near(897.7,291.9,i0),rim=(q:Pt,x:number,z:number):Pt=>{const l=Math.hypot(q[0]-x,q[1]-z);return[x+(q[0]-x)/l*6.4,z+(q[1]-z)/l*6.4]};
   const run=curve([rim(all[i0],860,378),...all.slice(i0,i1+1),rim(all[i1],908,296)],50).at.map(p=>[p.x,p.z] as Pt),ys=run.map(()=>y);footway(c,m,f,run,ys,1.7,{deck:0xb99a35});

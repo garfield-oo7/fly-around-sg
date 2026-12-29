@@ -1,3 +1,4 @@
+import {bayBounds,bayMargin} from './survey';
 import type {AreaModule,Pt} from '../../core/types';import {paced} from '../../core/pace';
 import {buildEast,EAST_PAINT,EAST_REPLACES,HELIX_LINE} from './east';import {gardenTree} from './east/grove';import {buildWest,WEST_FACADES,WEST_PAINT,WEST_REPLACES} from './west';import {TOWER_REPLACES,TOWER_FACADES,buildTowers} from '../raffles/towers';
 import {PEOPLE} from './people';import {dress} from './dress';import {christmas,spectra} from './season';import {boats} from './boats';import {bay} from './bay';
@@ -8,7 +9,7 @@ const HELIX:Pt[]=HELIX_LINE;
 const NORTH:Pt[]=[[480,-434],[511,-474],[471,-489],[470,-498],[400,-502],[250,-509],[157,-513],[183,-430],[60,-437],[4,-444],[-114,-443],[-133,-429]];
 const WEST:Pt[]=[[-133,-429],[-175,-360],[-186,-300],[-176,-222],[-152,-223.5],[-176,-213],[-179.5,-197],[-177,-178],[-181.5,-152],[-190,-125],[-220,-30]];
 const GARDENS:Pt[]=[[425,-139],[515,-139],[517,-129],[523,-128],[552,-136],[561,-133],[601,-120],[616,-120],[629,-110],[632,-91],[635,-106],[642,-105],[660,-91],[727,-73],[867,-36],[867,-11]];
-export const area:AreaModule={id:'marinabay',name:'Marina Bay',skyline:true,region:'downtown',bounds:{x0:-330,z0:-700,x1:1250,z1:520},margin:260,wild:(x,z,why)=>why==='road'||why==='park'&&gardenTree(x,z),
+export const area:AreaModule={id:'marinabay',name:'Marina Bay',skyline:true,region:'downtown',bounds:bayBounds,margin:bayMargin,wild:(x,z,why)=>why==='road'||why==='park'&&gardenTree(x,z),
   spawn:{x:256,z:100,heading:Math.atan2(-450-256,-(380-100)),pitch:.05},
   routes:[{name:'Marina Bay Sands to the Helix',pts:PROMENADE},{name:'Helix Bridge',pts:HELIX},{name:'Raffles Avenue to the Esplanade',pts:NORTH},{name:'Jubilee Bridge to the Merlion and One Fullerton',pts:WEST},{name:'Towards Gardens by the Bay',pts:GARDENS}],
   shots:[{id:'mbs-across-bay',pos:[-219,4,-2],look:[520,90,150],tod:17.2,landmark:'mbs'},{id:'merlion',pos:[-165,4.7,-178],look:[-120,12,-480],tod:10,landmark:'merlion'},{id:'helix-inside',pos:[467,9,-134],look:[505,9,-215],tod:16.5,landmark:'helix'},{id:'helix-towers',pos:[499,10,-361],look:[520,75,60],tod:9.5,landmark:'helix'},{id:'skyline',pos:[251,3.7,71],look:[-470,80,190],tod:18.6,landmark:'cbd'},{id:'apple',pos:[229,3.7,153],look:[175,8,185],tod:17.4,landmark:'apple'},{id:'mbs-night',pos:[-219,4,-2],look:[520,90,150],tod:20.5,landmark:'mbs'},{id:'esplanade',pos:[-169,8,-373],look:[-90,15,-480],tod:16.5,landmark:'esplanade'}],

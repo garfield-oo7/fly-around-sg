@@ -9,7 +9,7 @@ export const surfUniforms={uSC:{value:blank([128,128,128,255])},uSN:{value:blank
 const blobs=new Map<string,Promise<Blob>>();
 const grab=(url:string)=>{const p=blobs.get(url);blobs.delete(url);return p??fetch(url).then(r=>r.blob())};
 /** Phones: download the compressed bytes while the line is quiet, before decoding them at `landmark`. */
-export function warmSurfaces(){if(new URLSearchParams(location.search).has('noscan'))return;for(const u of[pic('/tex/surf-c.webp'),pic('/tex/surf-n.webp')])if(!blobs.has(u)){const p=fetch(u).then(r=>r.blob());p.catch(()=>{blobs.delete(u)});blobs.set(u,p)}}
+export function warmSurfaces(){if(new URLSearchParams(location.search).has('noscan'))return;for(const u of[pic('/tex/surf-c.webp'),pic('/tex/surf-n.webp')])if(!blobs.has(u)){const p=fetch(u).then(r=>r.blob());p.catch(()=>{blobs.delete(u)});blobs.set(u,p)}return Promise.allSettled(blobs.values())}
 async function sheet(url:string,aniso:number){const b=await createImageBitmap(await grab(url),{colorSpaceConversion:'none',premultiplyAlpha:'none'}),c=document.createElement('canvas');c.width=N;c.height=N;await beforePixels();const g=c.getContext('2d',{willReadFrequently:true})!,a=new Uint8Array(N*N*32),sw=b.width/2,sh=b.height/4;
   for(let i=0;i<8;i++){if(sw===N&&sh===N)g.drawImage(b,-(i%2)*N,-(i>>1)*N);else g.drawImage(b,(i%2)*sw,(i>>1)*sh,sw,sh,0,0,N,N);a.set(g.getImageData(0,0,N,N).data,i*N*N*4)}
   b.close();c.width=c.height=0;const t=new T.DataArrayTexture(a,N,N,8);t.format=T.RGBAFormat;t.colorSpace=T.NoColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=aniso;t.needsUpdate=true;t.onUpdate=()=>{(t.image as any).data=null;t.onUpdate=null as any};return t}
