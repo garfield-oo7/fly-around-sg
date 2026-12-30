@@ -38,6 +38,8 @@ export function openMenu(host: HTMLElement, game: Game, actions: PhoneActions, t
   const tagline = add(context, 'div', 'tagline')
   const next = button(head, 'next', 'Next', actions.nextTime, 'step-time')
   next.ariaLabel = 'Next time of day'
+  const search = button(head, 'search', 'Search', () => actions.map(true), 'find-place')
+  search.ariaLabel = 'Search the map'
   button(head, 'close', '', () => actions.close(), 'close').ariaLabel = 'Close menu'
   const body = add(panel, 'div', 'scroller')
   body.id = 'phone-menu-content'
@@ -75,6 +77,7 @@ export function openMenu(host: HTMLElement, game: Game, actions: PhoneActions, t
       if (active) body.setAttribute('aria-labelledby', b.id)
     })
     next.hidden = key !== 'time'
+    search.hidden = key !== 'places'
     tagline.replaceChildren()
     if (key !== 'time') {
       add(tagline, 'span', 'name', actions.placeName())
@@ -187,7 +190,8 @@ function controls(body: HTMLElement, game: Game, actions: PhoneActions) {
     row('run', 'Run', 'Hold Run while moving. Release to walk.', 'Shift')
     row('jump', 'Jump', 'Tap Jump to hop.', 'Space')
   }
-  row('map', 'Explore the map', 'Tap the small map for nearby streets and island destinations. Drag the map to pan.', 'M')
+  row('search', 'Search', 'Tap the small map, then type a park, trail, station or neighbourhood. Tap a place to go there.', '/')
+  row('map', 'Explore the map', 'Tap the small map for nearby streets and the whole island. Drag to pan and pinch to zoom.', 'M')
   row('map', 'Pick a place', 'Choose a view under Places.', '1–9')
   row('clock', 'Set the time', 'Choose a preset under Time.', 'Shift + 1–8')
   row('live', 'Singapore time', 'Choose Live for Singapore time or tap Next to cycle through presets.', '0 / T')
@@ -236,7 +240,7 @@ function help(body: HTMLElement, air: boolean, follow: boolean, remember: (air: 
     tip('eye', 'Look around', 'Drag the view with your other thumb, even while moving.')
     if (flying) tip('boost', 'Fly faster', 'Hold Boost to triple your speed. Release to slow down.')
     else tip('run', 'Run and jump', 'Hold Run as you move. Tap Jump to hop over a low obstacle.')
-    tip('map', 'Find a place', 'Tap the minimap for local streets or choose Singapore for the whole island.')
+    tip('map', 'Find a place', 'Tap the minimap and type a place at the top, or choose Singapore for the whole island.')
     if (flying) tip('walk', 'Land', 'Tap Walk at the bottom of the screen to land.')
     else tip('fly', 'Take off', 'Tap Fly to take off. Use the wheel on the right to change height.')
   }

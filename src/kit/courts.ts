@@ -3,7 +3,7 @@ import {along,area,centroid,clamp,dir,dist,hash,inPoly,inRing,mulberry,offsetLin
 import {COURT,NET,POOL,lid,load,ringIn,type Site} from './estate';import {playNear,fitNear} from './playground';
 /* Courts, fields, playgrounds, exercise corners and pools, laid out inside their mapped outlines by the map's `sport`. Slabs, colours and
    water belong to the far picture, lines and equipment to the near one. Layers on one slab lie 2 cm apart, the smallest step a tile stores. */
-export interface Spot{a:Zone;fieldRoof?:string;kind:'field'|'court'|'play'|'fit'|'pool';sport:string;p:Pt[];o:Obb;/** Top of the slab, or the water's edge. */y:number;/** Its middle lies in this tile, so this tile draws it. */own:boolean;/** 0 open ground, 1 under a roof, 2 on top of a building. */where:0|1|2;c:Pt;r:()=>number;lay:Lay[];tone:Tone}
+export interface Spot{a:Zone;fieldRoof?:string;kind:'field'|'court'|'play'|'fit'|'pool';sport:string;p:Pt[];o:Obb;/** Top of the slab, or the water's edge. */y:number;/** Its middle lies in this tile, so this tile draws it. */own:boolean;/** 0 open ground, 1 under a roof, 2 on top of a building. */where:0|1|2;c:Pt;lay:Lay[];tone:Tone}
 /** One court: middle, heading of its length, full length and width, and how far it had to shrink. */
 export interface Lay{x:number;z:number;h:number;L:number;W:number;k:number;/** The outline is the court's own lines. */tight?:boolean}
 export interface Tone{out:number;in:number;key:number}
@@ -70,13 +70,13 @@ export function spots(s:Site):Spot[]{if(s.spots.length)return s.spots;const spor
       for(const b of s.d.buildings)if(!b.partsOnly&&b.minH>=3&&inPoly(...c,b.poly)&&(!on||b.h>on.h))on=b;if(!on)continue}
     if(on&&/roof|canopy|pavilion/.test(on.kind)||!on&&roofed.has(a.id))where=1;else if(on){if(on.h>45||kind==='pool'&&on.h>30)continue;where=2;let g=1e9;for(const p of on.poly)g=Math.min(g,s.g.height(...p));y=g+on.h+.1}
     if(where!==2){for(const p of a.poly)y=Math.max(y,s.g.height(...p));y=Math.max(y,s.g.height(...c))+.06}
-    const r=mulberry(hash(a.id)),sp=kind==='court'?guess(sport.get(a.id)??'',A,o):'',football=sp==='soccer'||sp==='football';
+    const sp=kind==='court'?guess(sport.get(a.id)??'',A,o):'',football=sp==='soccer'||sp==='football';
     const grass=football?where!==1&&A>1300:where===0&&GRASS.test(sp),real=football&&!grass?'futsal':sp;
     const fieldRoof=where===2&&grass?on:undefined,p=fieldRoof?roofPitch(a,fieldRoof,o):a.poly;
     if(!p)continue;
     // Facades grow up to 12 cm to separate coincident walls.
     if(fieldRoof)y+=.12;
-    const list=kind!=='court'?TONE_PLAY:real==='tennis'?TONES.tennis:real==='hockey'?TONES.hockey:TONES.hard;s.spots.push({a,kind:grass?'field':kind,sport:real,p,fieldRoof:fieldRoof?.id,o:fieldRoof?obb(p):o,y:Math.round(y*50)/50,own,where,c,r,lay:kind==='court'&&!grass?lay(o,real):[],tone:list[(hash(a.id)>>>3)%list.length]})}
+    const list=kind!=='court'?TONE_PLAY:real==='tennis'?TONES.tennis:real==='hockey'?TONES.hockey:TONES.hard;s.spots.push({a,kind:grass?'field':kind,sport:real,p,fieldRoof:fieldRoof?.id,o:fieldRoof?obb(p):o,y:Math.round(y*50)/50,own,where,c,lay:kind==='court'&&!grass?lay(o,real):[],tone:list[(hash(a.id)>>>3)%list.length]})}
   return s.spots}
 /** Grass under fields, paving round pools. The zone table paints every pitch as concrete. */
 export function courtPaint(d:RegionData,sport:Map<string,string>):Paint[]{const out:Paint[]=[];for(const a of d.areas){if(a.kind==='pitch'){const A=Math.abs(area(a.poly)),s=guess(sport.get(a.id)??'',A,obb(a.poly));if((s==='soccer'||s==='football')?A>1300:GRASS.test(s))out.push({kind:'grass',poly:a.poly})}
@@ -109,10 +109,12 @@ export function courtNear(s:Site,pen:Pen,w:World,r:()=>number){// The largest fi
     // The centre test misses a 17 cm dip along the south edge of the Swan Lake slab.
     if(q.where===2||q.y-s.y(...q.c)>.12||(q.a.id===SWAN_COURTS&&q.sport==='tennis'))w.addSurface(q.p,q.y);
     if(q.kind==='play')playNear(s,q,pen,w);else if(q.kind==='fit')fitNear(s,q,pen,w);else if(q.kind==='field')field(s,q,pen,w);else if(q.kind==='pool')poolside(s,q,pen,w);else court(s,q,pen,w);if(s.tally){s.tally[k]=(s.tally[k]??0)+pen.count-n0;s.tally['n '+k]=(s.tally['n '+k]??0)+1}}void r}
-function court(s:Site,q:Spot,pen:Pen,w:World){const S=SIZE[q.sport],lite=load(s,pen)>14500;for(const c of q.lay){const I=ink(pen,q,c),a=c.W/2,b=c.L/2,k=c.k,f=frame(c.x,q.y+.02,c.z,c.h);
+// Spots stay cached when a tile leaves the detail ring. Each visit must start
+// from the same seed or the posts and nets can move under the player.
+function court(s:Site,q:Spot,pen:Pen,w:World){const random=mulberry(hash(q.a.id)),S=SIZE[q.sport],lite=load(s,pen)>14500;for(const c of q.lay){const I=ink(pen,q,c),a=c.W/2,b=c.L/2,k=c.k,f=frame(c.x,q.y+.02,c.z,c.h);
     if(q.sport==='tennis'){I.box(-a,-b,a,b,.07);const e=a*.75,v=b*.539;for(const g of[-1,1]){I.line(g*e,-b,g*e,b);I.line(-e,g*v,e,g*v);I.line(0,g*b,0,g*(b-.2))}I.line(0,-v,0,v);netAt(pen,w,f,a+.9,.02,1.0,s,true)}
     else if(q.sport==='basketball'){const one=c.L*1.02>2*q.o.u,L=one?q.o.u*2-1.2:c.L,m=one?frame(c.x,q.y+.02,c.z,c.h):f,off=0;void off;const J=one?ink(pen,q,{...c,L}):I,B=L/2;J.box(-a,-B,a,B);if(!one){J.line(-a,0,a,0);J.arc(0,0,1.8*k,0,2*PI)}for(const e of one?[-1]:[-1,1]){const base=e*(one?B:b),K=2.45*k,F=base-e*5.8*k;J.box(-K,base,K,F);J.arc(0,F,1.8*k,0,2*PI);const R=6.6*k,H=base-e*1.575*k;if(R<a)J.arc(0,H,R,e>0?PI:0,e>0?2*PI:PI);hoop(pen,w,m,base,e,q.where===1,lite?6:10)}}
-    else if(q.sport==='badminton'||q.sport==='pickleball'){I.box(-a,-b,a,b,.04);const e=a*.85,v=q.sport==='badminton'?1.98*k:2.13*k;for(const g of[-1,1]){I.line(g*e,-b,g*e,b,.04);I.line(-a,g*v,a,g*v,.04);I.line(-a,g*(b-.76),a,g*(b-.76),.04);I.line(0,g*v,0,g*b,.04)}if(q.r()<.35)netAt(pen,w,f,a,.8,1.55,s,false);else posts(pen,w,f,a,1.55)}
+    else if(q.sport==='badminton'||q.sport==='pickleball'){I.box(-a,-b,a,b,.04);const e=a*.85,v=q.sport==='badminton'?1.98*k:2.13*k;for(const g of[-1,1]){I.line(g*e,-b,g*e,b,.04);I.line(-a,g*v,a,g*v,.04);I.line(-a,g*(b-.76),a,g*(b-.76),.04);I.line(0,g*v,0,g*b,.04)}if(random()<.35)netAt(pen,w,f,a,.8,1.55,s,false);else posts(pen,w,f,a,1.55)}
     else if(q.sport==='sepak_takraw'){I.box(-a,-b,a,b,.04);I.line(-a,0,a,0,.03);for(const g of[-1,1]){I.arc(0,g*2.45*2,.3,0,2*PI,.04);for(const e of[-1,1])I.arc(e*a,0,.9,g>0?(e>0?PI/2:0):(e>0?PI:1.5*PI),g>0?(e>0?PI:PI/2):(e>0?1.5*PI:2*PI),.04)}netAt(pen,w,f,a,.82,1.52,s,false)}
     else if(q.sport==='volleyball'){I.box(-a,-b,a,b);for(const g of[-3,0,3])I.line(-a,g*k,a,g*k);netAt(pen,w,f,a+.5,1.43,2.43,s,false)}
     else if(q.sport==='netball'){I.box(-a,-b,a,b);for(const g of[-1,1]){I.line(-a,g*b/3,a,g*b/3);I.arc(0,g*b,4.9*k,g>0?PI:0,g>0?2*PI:PI);const t=f(0,0,g*(b+.15));pen.use('metal',0x4b6e93).pole(t[0],t[1],t[2],3.05,.05,.05,8);ringBar(pen,f,0,3.05,g*(b-.2),.19);w.addPost(t[0],t[2],.1,t[1]-1,t[1]+3)}I.arc(0,0,.45,0,2*PI)}
@@ -151,7 +153,7 @@ function roofFrame(s:Site,q:Spot,pen:Pen,w:World){const o=q.o,b=s.d.buildings.fi
 function field(s:Site,q:Spot,pen:Pen,w:World){if(!/soccer|football|rugby/.test(q.sport)||q.o.fill<.55)return;const o=q.o,L=Math.min(105,o.u*2-5),W=Math.min(68,o.v*2-5,L*.72);if(L<34||W<20)return;const c:Lay={x:o.cx,z:o.cz,h:Math.atan2(o.c,-o.s),L,W,k:Math.min(1,L/100)},I=ink(pen,q,c,q.fieldRoof?.04:0,0xc4c8b4),a=W/2,b=L/2,k=Math.max(.5,c.k);
   if(![[-1,-1],[1,-1],[1,1],[-1,1]].every(([i,j])=>{const t=frame(c.x,0,c.z,c.h)(i*a*.96,0,j*b*.96);return inPoly(t[0],t[2],q.p)}))return;
   I.box(-a,-b,a,b,.1);I.line(-a,0,a,0,.1);I.arc(0,0,9.15*k,0,2*PI,.1);for(const g of[-1,1]){const P=20.15*k,D=16.5*k;I.line(-P,g*b,-P,g*(b-D),.1);I.line(P,g*b,P,g*(b-D),.1);I.line(-P,g*(b-D),P,g*(b-D),.1);const p=9.16*k,d=5.5*k;I.line(-p,g*b,-p,g*(b-d),.1);I.line(p,g*b,p,g*(b-d),.1);I.line(-p,g*(b-d),p,g*(b-d),.1)}
-  const f=frame(c.x,q.y,c.z,c.h),r=q.r;
+  const f=frame(c.x,q.y,c.z,c.h),r=mulberry(hash(q.a.id));
   for(const g of[-1,1])goal(pen,w,q.fieldRoof?f:frame(c.x,q.y-.06,c.z,c.h),g*b,g,k>.7?7.32:5,k>.7?2.44:2,1.6);
   if(q.fieldRoof){fence(s,q,pen,w,3.2,0x4a6b58);return}
   for(const g of[-1,1]){worn(pen,f,0,g*(b-2.4),6.6,3.8,84,r);worn(pen,f,0,g*(b-11*k),1.7,1.5,10,r)}worn(pen,f,0,0,3,2.6,26,r)}
@@ -164,7 +166,7 @@ function poolside(s:Site,q:Spot,pen:Pen,w:World){const o=q.o,A=Math.abs(area(q.p
   w.addPoly(ringIn(q.p,.1),q.y-3,q.y+.9,false);
   const g=grow(q.p,.18),L=[...g,g[0]];let len=0;for(let i=1;i<L.length;i++)len+=dist(L[i-1],L[i]);const pr=area(q.p)>0?1:-1;
   const stair=along(L,Math.max(24,len/(load(s,pen)>13000?1:2)),2.2);for(const a of stair){pen.use('metal',0xc5cacb);const f=frame(a.x,q.y,a.z,a.h+(pr>0?PI/2:-PI/2));for(const u of[-.25,.25]){const P=[f(u,0,-.45),f(u,.85,-.4),f(u,.9,-.1),f(u,.35,.32),f(u,-.2,.34)];for(let i=1;i<P.length;i++)pen.bar(P[i-1],P[i],.02,.02,4)}}
-  if(q.where===2&&q.r()<.3||load(s,pen)>13000)return;let i=0,seats=0;const most=clamp(A/14,3,14);const out=grow(q.p,1.75),R=[...out,out[0]],col=[0xe3e0d6,0x3f5866,0xd8cdb6,0x7a4a3c][hash(q.a.id)%4],wood=hash(q.a.id)%2;const sat:Pt[]=[];for(const a of along(R,1.75,1)){i++;if(i%9>4||seats>=most||sat.some(p=>Math.hypot(p[0]-a.x,p[1]-a.z)<1.5))continue;const side=a.h+(pr>0?PI/2:-PI/2);if(q.where===0&&!s.clear.free(a.x,a.z,.75,undefined,.4,true)||nearPool(s,a.x,a.z,q))continue;sat.push([a.x,a.z]);seats++;lounger(pen,a.x,q.where===0?s.y(a.x,a.z):q.y,a.z,side,wood?0x8a6a4a:0xd9d9d4,wood?0xd9d3c4:col);w.addPost(a.x,a.z,.42,q.y-1,q.y+.7);
+  if(q.where===2&&mulberry(hash(q.a.id))()<.3||load(s,pen)>13000)return;let i=0,seats=0;const most=clamp(A/14,3,14);const out=grow(q.p,1.75),R=[...out,out[0]],col=[0xe3e0d6,0x3f5866,0xd8cdb6,0x7a4a3c][hash(q.a.id)%4],wood=hash(q.a.id)%2;const sat:Pt[]=[];for(const a of along(R,1.75,1)){i++;if(i%9>4||seats>=most||sat.some(p=>Math.hypot(p[0]-a.x,p[1]-a.z)<1.5))continue;const side=a.h+(pr>0?PI/2:-PI/2);if(q.where===0&&!s.clear.free(a.x,a.z,.75,undefined,.4,true)||nearPool(s,a.x,a.z,q))continue;sat.push([a.x,a.z]);seats++;lounger(pen,a.x,q.where===0?s.y(a.x,a.z):q.y,a.z,side,wood?0x8a6a4a:0xd9d9d4,wood?0xd9d3c4:col);w.addPost(a.x,a.z,.42,q.y-1,q.y+.7);
     if(i%9===2){const[c,n]=dir(side+PI),x=a.x+c*.2+Math.cos(a.h)*0,z=a.z+n*.2;const[e,m]=dir(a.h);shade(pen,x+e*.87,q.where===0?s.y(x,z):q.y,z+m*.87,col)}}}
 const nearPool=(s:Site,x:number,z:number,me:Spot)=>s.spots.some(o=>o!==me&&(o.kind==='pool'||o.kind==='court'||o.kind==='play')&&dist(o.c,[x,z])<o.o.u+3&&(inPoly(x,z,o.p)||o.p.some((p,i)=>segDist(x,z,p,o.p[(i+1)%o.p.length])<1)));
 /** Reclining chair, its foot towards heading h: a seat, a raised back and two trestles. */

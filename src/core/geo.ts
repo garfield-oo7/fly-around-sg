@@ -4,7 +4,19 @@ export const lerp=(a:number,b:number,t:number)=>a+(b-a)*t;
 export const smooth=(a:number,b:number,v:number)=>{const t=clamp((v-a)/(b-a),0,1);return t*t*(3-2*t)};
 export function mulberry(seed:number){let a=seed>>>0;return()=>{a=(a+0x6d2b79f5)|0;let t=Math.imul(a^(a>>>15),1|a);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296}}
 export const hash=(s:string)=>{let h=2166136261;for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619);return h>>>0};
-export function inPoly(x:number,z:number,p:Pt[]){let c=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const a=p[i],b=p[j];if((a[1]>z)!==(b[1]>z)&&x<(b[0]-a[0])*(z-a[1])/(b[1]-a[1])+a[0])c=!c}return c}
+export function inPoly(x:number,z:number,p:Pt[]){
+  let inside=false;
+  for(let i=0,j=p.length-1;i<p.length;j=i++){
+    const a=p[i],b=p[j];
+    if((a[1]>z)===(b[1]>z))continue;
+    // Adjacent faces traverse their common edge in opposite directions.
+    // Start at the same end so both compute the exact same crossing,
+    // even when rounding would otherwise leave a gap on a bridge.
+    const lo=a[1]<b[1]?a:b,hi=a[1]<b[1]?b:a;
+    if(x<lo[0]+(hi[0]-lo[0])*(z-lo[1])/(hi[1]-lo[1]))inside=!inside
+  }
+  return inside
+}
 export const inRing=(x:number,z:number,s:{poly:Pt[];holes?:Pt[][]})=>inPoly(x,z,s.poly)&&!s.holes?.some(h=>inPoly(x,z,h));
 /** Signed area. Positive when the ring runs clockwise seen from above (x right, z down). */
 export const area=(p:Pt[])=>{let s=0;for(let i=0,j=p.length-1;i<p.length;j=i++)s+=p[j][0]*p[i][1]-p[i][0]*p[j][1];return s/2};

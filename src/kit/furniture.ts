@@ -1,4 +1,4 @@
-import type {Pt} from '../core/types';import type {World} from '../core/world';import type {GlowList} from '../core/glow';
+import type {Pt} from '../core/types';import type {World} from '../core/world';import type {GlowList} from '../core/glow';import type {Walk} from './walkspace';
 import {along,box,inPoly,dir,dist,hash,mulberry,clamp} from '../core/geo';import {Pen,frame,type V} from '../island/pen';import {COURT,FINE,load,type Site} from './estate';import {bench,fitNear,playNear,sign} from './playground';import {obb} from './roofs';import {TONE_FIT,TONE_PLAY,type Spot} from './courts';
 /* The small things of an estate's ground. Benches, bins, racks, pavilions, tables and car park barriers stand where the map has them. The map
    has few of them, so more are spread along the footpaths between homes: those are estimates, drawn from the same models. */
@@ -36,7 +36,7 @@ export function furniture(s:Site,pen:Pen,w:World,r:()=>number){const o=spread(s)
   // The remaining furniture follows the terrain. Skip submerged pieces.
   const wet=s.d.areas.filter(a=>/^(water|canal|river|pond|basin)$/.test(a.kind)),drowned=(x:number,z:number)=>wet.some(a=>s.y(x,z)<((a as {y?:number}).y??0)+.75&&inPoly(x,z,a.poly));
   const P=s.e.p??[];let racks=0;for(let i=0;i<P.length;i+=4){const k=P[i],x0=P[i+1]/10,z0=P[i+2]/10,g=P[i+3];if(k===K.gate){gate(s,pen,x0,z0,i,w);continue}if(full()>20800)continue;
-    if(k===K.pavilion&&mangroveShelter(s,pen,w,x0,z0))continue;
+    if(k===K.pavilion&&(mangroveShelter(s,pen,w,x0,z0)||forestHut(s,pen,w,x0,z0)))continue;
     // Off the path if the map put it on one, or not at all.
     const R=k===K.pavilion?2.6:k===K.table?1:k===K.rack?.9:.4;let x=x0,z=z0,ok=s.clear.free(x,z,R);for(let t=1;t<=(k===K.pavilion?48:16)&&!ok;t++){const[c,n]=dir(t*2.4),e=.35*Math.sqrt(t)*1.6;x=x0+c*e;z=z0+n*e;ok=s.clear.free(x,z,R)}if(!ok||drowned(x,z))continue;const y=s.y(x,z),way=s.clear.way(x,z),h=g>=0?g*Math.PI/180:way?Math.atan2(way.x-x,-(way.z-z)):(hash(i+'f'+s.seed)%8)*Math.PI/4;
     if(k===K.bench)bench(pen,x,y,z,h,hash('b'+i+q0),w);else if(k===K.bin||k===K.recycle)bin(pen,x,y,z,h,k===K.recycle?100:i,w);else if(k===K.rack&&racks++<4&&full()<20000)rack(pen,x,y,z,h,5+i%4,mulberry(i+s.seed),w);else if(k===K.pavilion)pavilion(s,pen,x,y,z,h,w);else if(k===K.table)table(pen,frame(x,y,z,h),h,x,z,w,y);else if(k===K.grill)grill(pen,frame(x,y,z,h),h,x,z,w,y);else if(k===K.water)fountain(pen,frame(x,y,z,h),h,x,z,w,y);
@@ -45,7 +45,7 @@ export function furniture(s:Site,pen:Pen,w:World,r:()=>number){const o=spread(s)
   if(racks<3&&full()<16000)blockRacks(s,pen,w,3-racks,r);boards(s,pen,w)}
 /** A playground or exercise corner the map only has as a dot: a round-cornered pad with a set on it. */
 function pad(s:Site,pen:Pen,x:number,y:number,z:number,h:number,play:boolean,w:World){for(const R of[4.6,3.6]){if(!s.clear.free(x,z,R))continue;const f=frame(x,y,z,h),p:Pt[]=[];for(const[u,v]of[[-1,-.6],[-.6,-1],[.6,-1],[1,-.6],[1,.6],[.6,1],[-.6,1],[-1,.6]]){const a=f(u*R,0,v*R*.85);p.push([a[0],a[2]])}const Y=Math.round((Math.max(...p.map(q=>s.y(...q)))+.06)*50)/50,tone=(play?TONE_PLAY:TONE_FIT)[hash('p'+(x|0)+(z|0))%5];pen.use(COURT,tone.out,false);const fan=(k:number,t:number)=>{for(let i=0;i<8;i++){const a=p[i],b=p[(i+1)%8];pen.tri([x,t,z],[x+(a[0]-x)*k,t,z+(a[1]-z)*k],[x+(b[0]-x)*k,t,z+(b[1]-z)*k])}};fan(1,Y);pen.tint(tone.in);fan(.5,Y+.02);pen.tint(0xa8a499);for(let i=0;i<8;i++){const a=p[i],b=p[(i+1)%8];pen.beam([a[0],Y+.03,a[1]],[b[0],Y+.03,b[1]],.14,.35)}
-  const q:Spot={a:{id:'n'+(x|0)+(z|0),kind:'',poly:p},kind:play?'play':'fit',sport:'',p,o:obb(p),y:Y,own:true,where:0,c:[x,z],r:mulberry(hash('n'+x+z)),lay:[],tone};(play?playNear:fitNear)(s,q,pen,w);return}}
+  const q:Spot={a:{id:'n'+(x|0)+(z|0),kind:'',poly:p},kind:play?'play':'fit',sport:'',p,o:obb(p),y:Y,own:true,where:0,c:[x,z],lay:[],tone};(play?playNear:fitNear)(s,q,pen,w);return}}
 function lamp(pen:Pen,x:number,y:number,z:number,h:number,kind:number,w:World){const f=frame(x,y,z,h),c=[0x4a5254,0x3c5a4b,0x8f9596][kind];pen.use('metal',c).bar([x,y-.1,z],[x,y+4,z],.055,.04,5);if(kind===0){pen.bar(f(0,3.95,0),f(0,4.05,.55),.03,.025,5);at(pen,f,h,0,4.0,.55,.2,.05,.5);pen.use('emissive',0xfff0d6,false).quad(f(-.07,3.995,.35),f(-.07,3.995,.75),f(.07,3.995,.75),f(.07,3.995,.35))}
   else if(kind===1){pen.use('emissive',0xf3ead4,false).bar(f(0,4.0,0),f(0,4.3,0),.1,.17,8);pen.use('metal',c).bar(f(0,4.3,0),f(0,4.42,0),.23,.05,8,true)}else{pen.use('metal',c).bar(f(0,3.98,0),f(0,4.08,0),.06,.27,10,true);pen.use('emissive',0xfff0d6,false);for(let i=0;i<6;i++){const a=i*1.0472,b=a+1.0472;pen.tri(f(0,3.99,0),f(Math.cos(b)*.2,3.99,Math.sin(b)*.2),f(Math.cos(a)*.2,3.99,Math.sin(a)*.2))}}w.addPost(x,z,.09,y-1,y+4)}
 function bin(pen:Pen,x:number,y:number,z:number,h:number,k:number,w:World){const f=frame(x,y,z,h);if(k===100){pen.use('plastic',0x2f6390);at(pen,f,h,0,.12,0,1.2,.92,.72);pen.tint(0x274f73);at(pen,f,h,0,1.04,-.02,1.26,.1,.8);pen.use('plastic',0xd8d6cd,false);at(pen,f,h,0,.42,.362,.7,.4,.006);pen.use(FINE,0x1d1e1f,false);for(const u of[-.5,.5])for(const v of[-.27,.27])pen.bar(f(u-.03,.08,v),f(u+.03,.08,v),.08,.08,7,true);w.addPost(x,z,.6,y-1,y+1.1);return}
@@ -62,6 +62,75 @@ function blockRacks(s:Site,pen:Pen,w:World,n:number,r:()=>number){void r;for(con
 /** Notice boards where a covered walkway meets a block. */
 function boards(s:Site,pen:Pen,w:World){let n=0;for(const q of s.e.w??[]){if(n>9)return;const k=q.length;for(const[a,b]of[[[q[1],q[2]],[q[3],q[4]]],[[q[k-2],q[k-1]],[q[k-4],q[k-3]]]]){const x0=a[0]/10,z0=a[1]/10;if(x0<4||z0<4||x0>508||z0>508||!s.clear.wall(x0,z0,1.2)||hash('n'+a)%3)continue;const h=Math.atan2(b[0]-a[0],-(b[1]-a[1])),[c,d]=dir(h),[u,v]=dir(h+Math.PI/2),e=q[0]/10+1.15,x=x0+c*2.6+u*e,z=z0+d*2.6+v*e;if(!s.clear.free(x,z,.25,h))continue;n++;const y=s.y(x,z),H=h-Math.PI/2,f=frame(x,y,z,H);
     pen.use('metal',0x6b7274);for(const t of[-.85,.85])pen.bar(f(t,-.05,0),f(t,2.05,0),.035,.035,6);pen.use('plastic',0x5a6a70);at(pen,f,H,0,.85,0,1.7,1.12,.08,true);pen.use('plastic',0xc9c3b2,false);at(pen,f,H,0,.91,.045,1.58,1.0,.008);pen.use(FINE,0xffffff,false);const r=mulberry(n*77+s.seed);for(let i=0;i<8;i++){pen.tint([0xe4e2da,0xd9c98a,0x9fb8c9,0xd9a59a,0xe9e7e0][r()*5|0]);const p=f(-.62+(i%4)*.41,1.0+(i>>2)*.45,.056);pen.box(p[0],p[1],p[2],.29,.38,.004,H)}pen.use('metal',0x59666b);at(pen,f,H,0,2.05,.08,1.95,.05,.42);w.addWall([f(-.9,0,0)[0],f(-.9,0,0)[2]],[f(.9,0,0)[0],f(.9,0,0)[2]],y-1,y+2,false)}}}
+// MacRitchie and Rifle Range. The dots of these huts lie on boardwalks, which `Clear`
+// leaves out. Drawn there, a post or the roof cuts across the boards.
+// They stand beside them instead: x, z and a turn in degrees, in line
+// with the slope or the boards. Petai Hut is 7 m up from its dot, where
+// the bank is half as steep as at the edge of the boards.
+const HUTS:Record<string,[number,number,number]>={
+  '-11_-16,279.7,109.4':[282.38,110.53,30], // Macaranga Hut, Petaling Boardwalk
+  '-11_-17,394.8,369.2':[391.36,371.31,5],  // top of Petaling Boardwalk
+  '-6_-14,165.4,126.1':[171.88,124.69,60],  // Petai Hut, Petai Trail
+  '-11_-17,466.4,257.7':[467.4,260.05,-15], // on the way down from the TreeTop Walk
+  '-17_-13,1.5,217.7':[4.65,219.5,-13]      // Rambai Hut, Rifle Range
+};
+const HUT=1.9; // half the floor, just past the posts
+interface Seat{x:number;z:number;h:number;/** The floor, just above the highest ground under it. */y:number;/** The lowest ground under it. */low:number}
+function seat(s:Site,x0:number,z0:number):Seat|undefined{
+  const hut=HUTS[s.raw.i+'_'+s.raw.j+','+x0+','+z0];
+  if(!hut)return;
+  const [x,z,turn]=hut,h=turn*Math.PI/180,f=frame(x,0,z,h);
+  let y=-1e9,low=1e9;
+  for(let i=-8;i<=8;i++)for(let j=-8;j<=8;j++){
+    const p=f(i*HUT/8,0,j*HUT/8),g=s.y(p[0],p[2]);
+    y=Math.max(y,g);low=Math.min(low,g)
+  }
+  return {x,z,h,y:y+.03,low}
+}
+/** The floors of these huts, so that no fern grows up through one. */
+export function hutFloors(s:Site):Walk[]{
+  const P=s.e.p??[],o:Walk[]=[];
+  for(let i=0;i<P.length;i+=4){
+    const q=P[i]===K.pavilion&&seat(s,P[i+1]/10,P[i+2]/10);
+    if(!q)continue;
+    // Three strips side by side. One wide strip would clear a round end 2 m past the floor.
+    const f=frame(q.x,0,q.z,q.h),W=HUT/3;
+    for(const u of [-2*W,0,2*W]){
+      const a=f(u,0,-2*W),b=f(u,0,2*W);
+      o.push({line:[[a[0],a[2]],[b[0],b[2]]],ys:[q.y,q.y],W})
+    }
+  }
+  return o
+}
+/** A level concrete base let into the slope. It meets the ground on the
+ * uphill side. Where the drop is more than a step, a rail closes the edge. */
+function forestHut(s:Site,pen:Pen,w:World,x0:number,z0:number){
+  const q=seat(s,x0,z0);
+  if(!q)return false;
+  const {x,z,h,y,low}=q,f=frame(x,y,z,h),flat=(p:V):Pt=>[p[0],p[2]];
+  pavilion(s,pen,x,y,z,h,w,y-low+.3);
+  const c=[f(-HUT,0,-HUT),f(HUT,0,-HUT),f(HUT,0,HUT),f(-HUT,0,HUT)].map(flat);
+  w.addSurface(c,y);
+  const n=16;
+  for(let e=0;e<4;e++){
+    // Along the edge, and in line with the roof posts.
+    const [u,v]=dir(e*Math.PI/2),edge=(r:number,t:number)=>f(u*r-v*r*t,0,v*r+u*r*t);
+    let from=-1,to=-1;
+    for(let i=0;i<=n;i++){
+      const [a,b]=flat(edge(HUT,i*2/n-1));
+      if(y-s.y(a,b)<=.4)continue;
+      if(from<0)from=i;to=i
+    }
+    if(from<0||to===from)continue;
+    const A=edge(1.75,from*2/n-1),B=edge(1.75,to*2/n-1),up=(p:V,t:number):V=>[p[0],p[1]+t,p[2]];
+    pen.use('metal',0x5e6b68);
+    for(const t of [1.05,.7,.35])pen.beam(up(A,t),up(B,t),.05,.05);
+    for(const [p,i] of [[A,from],[B,to]] as const)if(i%n)pen.box(p[0],p[1],p[2],.06,1.05,.06,h);
+    // This also stops a walker below, whose head is higher than the floor.
+    w.addWall(flat(A),flat(B),y,y+1.05,false)
+  }
+  return true
+}
 // Sungei Buloh. These shelters stand on the boardwalk, where a pavilion
 // at terrain height puts its roof across the path. Each pair of feet
 // follows the two deck edges, in metres above sea level.
@@ -81,6 +150,9 @@ function mangroveShelter(s:Site,pen:Pen,w:World,x:number,z:number){
   }else if(s.raw.j===-35&&x===319.9&&z===4.8){
     // MB4 straddles the short connecting span.
     feet=[[321.65,4.26,3.02],[319.17,4.26,3.37],[317.84,4.63,6.3],[320.02,4.63,7.53]]
+  }else if(s.raw.j===-36&&x===132&&z===500.9){
+    // The shelter halfway over the Main Bridge.
+    feet=[[130.7,1.48,502.26],[130.7,1.48,504.76],[133.3,1.34,504.83],[133.3,1.34,502.33]]
   }else return false;
   hideRoof(pen,w,feet);
   return true
@@ -142,8 +214,8 @@ function wetlandHides(pen:Pen,w:World){
     }
   }
 }
-/** Hip-roofed shelter with benches round a stone table. */
-function pavilion(s:Site,pen:Pen,x:number,y:number,z:number,h:number,w:World){const q=s.quarter(x,z),S=1.75,f=frame(x,y,z,h),top=[0x8f5642,0x4e7363,0x6f7f86,0x9a7a4c][q%4],post=[0xc9c4b6,0x5e6b68,0xb9b2a2][q%3];pen.use(COURT,0xaaa498,false);const fl=(a:number)=>pen.flat(f(-a,.04,-a),f(a,.04,-a),f(a,.04,a),f(-a,.04,a));fl(S+.35);
+/** Hip-roofed shelter with benches round a stone table. On a slope it has a solid base, `deep` metres to the bottom, in place of a sheet of paving. */
+function pavilion(s:Site,pen:Pen,x:number,y:number,z:number,h:number,w:World,deep=0){const q=s.quarter(x,z),S=1.75,f=frame(x,y,z,h),top=[0x8f5642,0x4e7363,0x6f7f86,0x9a7a4c][q%4],post=[0xc9c4b6,0x5e6b68,0xb9b2a2][q%3];const fl=(a:number)=>pen.flat(f(-a,.04,-a),f(a,.04,-a),f(a,.04,a),f(-a,.04,a));if(deep)pen.use('concrete',0xaaa498).box(x,y-deep,z,HUT*2,deep,HUT*2,h);else{pen.use(COURT,0xaaa498,false);fl(S+.35)}
   for(const u of[-S,S])for(const v of[-S,S]){const a=f(u,0,v);pen.use('plastic',post).box(a[0],a[1]-.1,a[2],.2,2.65,.2,h);w.addPost(a[0],a[2],.15,y-1,y+2.6)}pen.use('metal',post);for(const e of[-S,S]){pen.beam(f(-S,2.62,e),f(S,2.62,e),.12,.16);pen.beam(f(e,2.62,-S),f(e,2.62,S),.12,.16)}
   pen.use('concrete',top);const E=S+.62,m=f(0,3.65,0),c=[f(-E,2.55,-E),f(E,2.55,-E),f(E,2.55,E),f(-E,2.55,E)];for(let i=0;i<4;i++){const a=c[i],b=c[(i+1)%4];pen.quad(a,b,m,m).quad([b[0],b[1]-.03,b[2]],[a[0],a[1]-.03,a[2]],[m[0],m[1]-.08,m[2]],[m[0],m[1]-.08,m[2]]);pen.tint(post);pen.beam([a[0],a[1]+.05,a[2]],[b[0],b[1]+.05,b[2]],.07,.16);pen.tint(top)}
   table(pen,f,h,x,z,w,y)}

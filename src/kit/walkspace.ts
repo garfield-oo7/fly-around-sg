@@ -9,8 +9,9 @@ interface Span{a:Pt;b:Pt;W:number;lo:number;hi:number;y0:number;y1:number;cleara
 
 // A crown can hang over a walk. Only the part at pedestrian height needs clearing.
 // Measure each plant once across all three detail levels, in 40 cm horizontal slices.
-const STEP=.4,profiles=new Map<string,number[]>();
-function profile(kind:string,v:number){
+export const STEP=.4;
+const profiles=new Map<string,number[]>();
+export function profile(kind:string,v:number){
   const key=kind+v,known=profiles.get(key);
   if(known)return known;
   const r:number[]=[];

@@ -36,13 +36,17 @@
 .phone-ui .local-name small{font-size:11px;color:#cfdee4;letter-spacing:-.2px}
 .phone-ui .position button{padding:0 9px;background:#ffffff18;flex:none}
 .phone-ui .position button svg{width:16px}
+.phone-ui .position button.end-walk{margin-left:auto;color:#92f7db}
+.phone-ui .position:has(.end-walk:not([hidden])) .local-name small{color:#92f7db;overflow-wrap:anywhere}
 .phone-ui .map-scale{pointer-events:none;font-size:10.5px;font-weight:650;position:absolute;left:14px;bottom:86px;background:#10252bd9;color:#fff;padding:4px 7px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:7px}
 .phone-ui .map-scale:after{content:"";width:var(--length);height:4px;border:solid #fffc;border-width:0 1.5px 1.5px}
 .phone-ui .island-view{display:grid;flex:1;min-height:0;grid-template-rows:minmax(125px,45%) minmax(0,1fr);gap:11px;padding:0 15px}
 .phone-ui .island-crop{position:relative;overflow:hidden;border-radius:19px;background:#165775}
 .phone-ui .island-crop canvas{display:block;position:absolute;width:100%;height:100%;inset:0}
 .phone-ui .island-scroll{min-height:0;overflow:auto;touch-action:pan-y;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff33 transparent}
-.phone-ui .island-scroll .place-label{padding:4px 1px 10px;font-weight:650;font-size:16px;letter-spacing:-.25px}
+.phone-ui .island-scroll .place-label{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:0 1px 6px;font-size:16px;font-weight:650;letter-spacing:-.25px}
+.phone-ui .place-label .browse-walks{gap:5px;padding:0 13px;font-size:13px;font-weight:600;letter-spacing:0;border-radius:22px;color:#98f5de;background:#78f2d918}
+.phone-ui .browse-walks svg{width:18px;height:18px}
 .phone-ui .island-scroll .goto{display:flex;padding:7px 9px 7px 7px;width:100%;gap:11px;border-radius:14px;justify-content:flex-start;align-items:center;font-size:13px;font-weight:590;text-align:left;margin-bottom:2px;touch-action:pan-y}
 .phone-ui .goto img{width:52px;height:40px;border-radius:9px;object-fit:cover;object-position:center}
 .phone-ui .goto svg{width:18px;height:18px;margin-left:auto}
@@ -50,6 +54,8 @@
 .phone-ui.wide .atlas .map-head{padding:8px 0}
 .phone-ui.wide .map-credit{padding:5px 0 12px}
 .phone-ui.wide .island-view{grid-template-rows:1fr;grid-template-columns:1.1fr 1fr;padding:0 var(--edge);gap:18px}
+/* When one or two places match, let the map fill the room above them. */
+.phone-ui:not(.wide) .atlas:not(.typing) .island-view:has(.map-found:not([hidden]) .found:nth-child(-n+2):last-child){grid-template-rows:minmax(125px,1fr) minmax(0,max-content)}
 .phone-ui.wide .map-actions{flex-direction:row;top:8px;right:8px}
 .phone-ui.wide .position{bottom:8px;right:8px;left:auto;max-width:68%;gap:13px;padding:5px 6px 5px 12px}
 .phone-ui.wide .map-scale{bottom:10px}
@@ -62,9 +68,68 @@
 .phone-ui .island-scroll .goto{min-height:56px}
 .phone-ui .atlas button{display:flex;align-items:center;justify-content:center;pointer-events:auto;position:relative;min-width:44px;min-height:44px}
 .phone-ui .map-head .selection{display:flex;align-items:center;border-radius:16px;background:#ffffff16;padding:3px;gap:3px;min-width:0}
-.phone-ui .map-head .selection button{gap:5px;white-space:nowrap;flex:1;font-size:13px;border-radius:13px;padding:0 9px;font-weight:590}
+/* Swap the label and its fill together. Fading only the fill hides both labels mid-switch. */
+.phone-ui .map-head .selection button{gap:5px;white-space:nowrap;flex:1;font-size:13px;border-radius:13px;padding:0 9px;font-weight:590;transition:none}
 .phone-ui .map-head .selection button svg{width:16px;height:16px}
 .phone-ui .map-head .selection button[aria-pressed=true]{background:#f3f3ef;color:#182325}
 .phone-ui .atlas button:hover{filter:brightness(1.1)}
 .phone-ui .atlas .island-scroll .goto{justify-content:flex-start}
 @media(prefers-reduced-motion:no-preference){.phone-ui .mini-map:active{transform:scale(.98)}}
+
+/* Search: one field above both views, its rows in place of the shortcuts. */
+.phone-ui .atlas{padding-bottom:var(--covered,0px);outline:0}
+.phone-ui .atlas .map-head{flex-wrap:wrap;flex:none}
+.phone-ui .atlas .map-head .selection{order:1;flex:1 0 100%;max-width:none}
+.phone-ui.wide .atlas .map-head{flex-wrap:nowrap}
+.phone-ui.wide .atlas .map-head .selection{order:0;flex:0 1 250px}
+.phone-ui .map-search{position:relative;flex:1;min-width:0;display:flex;align-items:center;height:46px;border-radius:23px;background:#f3f3ef;color:#182325;touch-action:manipulation}
+.phone-ui .map-search>.g{position:absolute;left:15px;width:19px;height:19px;stroke-width:2;color:#5b6a70;pointer-events:none}
+/* 16 px and no less: iOS zooms the page into a smaller field. */
+.phone-ui .map-search input{flex:1;min-width:0;height:100%;padding:0 46px 0 43px;border:0;border-radius:inherit;outline:0;background:none;color:inherit;font:500 16px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;letter-spacing:-.2px;text-overflow:ellipsis;-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.phone-ui .map-search input:placeholder-shown{padding-right:14px}
+.phone-ui .map-search input::placeholder{color:#5b6a70;opacity:1}
+.phone-ui .map-search:focus-within{box-shadow:0 0 0 2.5px #ffda89}
+.phone-ui .atlas .map-wipe{position:absolute;right:1px;border-radius:50%;color:#44545a}
+.phone-ui .atlas .map-wipe .g{width:16px;height:16px;stroke-width:2.2}
+.phone-ui .found-bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:36px;padding:0 1px 4px;background:#17262e}
+.phone-ui .found-bar p{margin:0;font-size:13px;line-height:1.35;font-weight:560;color:#d4dfe3;text-wrap:pretty;overflow-wrap:anywhere;min-width:0}
+.phone-ui .found-bar.bad p{color:#ffc9bd}
+.phone-ui .atlas .found-bar button{flex:none;min-height:44px;padding:0 14px;border-radius:22px;background:#ffffff1f;font-size:13px;font-weight:620}
+.phone-ui .atlas .found{scroll-margin-top:52px;width:100%;min-height:56px;justify-content:flex-start;gap:11px;padding:7px 10px 7px 7px;margin-bottom:2px;border-radius:14px;text-align:left;touch-action:pan-y}
+.phone-ui .atlas .found[aria-selected=true]{background:#4c4540;box-shadow:inset 0 0 0 1.5px #ffda89}
+.phone-ui .found-kind{position:relative;display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:#ffffff14;color:#ffda89}
+.phone-ui .found-kind .icon-train{color:#8fe9dc}
+.phone-ui .found-kind :is(.icon-tree,.icon-walk,.icon-peak){color:#a5e2a7}
+.phone-ui .found.going .found-kind:after{content:"";position:absolute;inset:0;border-radius:50%;border:2.5px solid #ffffff2e;border-top-color:#ffda89}
+.phone-ui .found-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.phone-ui .found-text b{font-size:14.5px;line-height:1.22;font-weight:610;overflow-wrap:anywhere}
+.phone-ui .found small{font-size:12px;line-height:1.25;font-weight:450;color:#c4d1d6}
+.phone-ui .found .walk-notice{color:#ffda89}
+.phone-ui .found-end{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-variant-numeric:tabular-nums}
+.phone-ui .found-flight{padding:2px 7px;border-radius:9px;background:#ffffff1f;font-size:11px;font-weight:620;line-height:1.3}
+.phone-ui .found-route{padding:2px 7px;border-radius:9px;background:#78f2d91f;color:#93f5de;font-size:11px;font-weight:620;line-height:1.3}
+.phone-ui .atlas .goto kbd{display:none}
+/* The keyboard is up on a small screen: the rows take the room of the map until it folds. */
+.phone-ui:not(.desk) .atlas.typing :is(.selection,.island-crop,.map-credit){display:none}
+.phone-ui:not(.desk) .atlas.typing .island-view{grid-template:minmax(0,1fr)/minmax(0,1fr);padding-bottom:8px}
+.phone-ui:not(.desk).wide .atlas.typing :is(.found,.goto){min-height:44px;padding-block:3px}
+.phone-ui:not(.desk).wide .atlas.typing .found-kind{width:34px;height:34px}
+.phone-ui:not(.desk).wide .atlas.typing .map-head{padding:5px 0 4px}
+.phone-ui:not(.desk).wide .atlas.typing .island-view{padding-bottom:2px}
+.phone-ui:not(.desk).wide .atlas.typing .found-bar{min-height:26px;padding-bottom:2px}
+/* A landscape phone has 235 px for a row: leave the name more than one word a line. */
+.phone-ui.wide:not(.desk) .atlas .found{gap:8px}
+.phone-ui.wide:not(.desk) .atlas:not(.typing) .found-kind{width:28px;height:28px}
+.phone-ui.wide:not(.desk) .atlas:not(.typing) .found-kind .g{width:16px;height:16px}
+.phone-ui.wide:not(.desk) .found-away{display:none}
+@media(max-width:700px){
+  .phone-ui.wide:not(.desk) .atlas:not(.typing) .found:has(.found-route):not(.going) .found-kind{display:none}
+}
+/* The island map can be dragged and zoomed. */
+.phone-ui .island-crop canvas{cursor:grab;touch-action:none}
+.phone-ui .island-crop canvas:active{cursor:grabbing}
+.phone-ui .island-crop .map-actions,.phone-ui.wide .island-crop .map-actions{top:auto;bottom:8px;right:8px;flex-direction:row}
+@media(prefers-reduced-motion:no-preference){
+  .phone-ui .found.going .found-kind:after{animation:found-turn .8s linear infinite}
+  @keyframes found-turn{to{transform:rotate(1turn)}}
+}

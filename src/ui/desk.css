@@ -1,0 +1,24 @@
+/* The map as a card over the view on a laptop. The rest of its looks are in phone/map.css. */
+.desk{z-index:2}
+.desk-scrim{position:absolute;inset:0;pointer-events:auto;background:#08121f59}
+.desk-layer{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.phone-ui.desk .atlas{--edge:14px;--top:14px;position:relative;inset:auto;width:min(1160px,calc(100vw - 36px));height:min(760px,calc(100dvh - 36px));border-radius:24px;box-shadow:inset 0 0 0 1px #ffffff1f,0 20px 60px #0007;touch-action:auto}
+.phone-ui.desk .atlas .map-head{padding:14px 0 12px;gap:10px}
+.phone-ui.desk .map-search{flex:0 1 380px}
+.phone-ui.desk .map-head .selection{margin-right:auto}
+.phone-ui.desk .map-credit{padding:7px 14px 10px}
+/* The list keeps to the left, under the field that fills it. */
+.phone-ui.desk .island-view{grid-template-columns:minmax(260px,380px) minmax(0,1fr);gap:14px}
+.phone-ui.desk .island-crop{order:1}
+.phone-ui.desk .island-view .goto{min-height:52px}
+.phone-ui.desk .atlas .goto kbd{display:block;margin-left:auto;min-width:22px;padding:0 6px;box-sizing:border-box;border-radius:6px;background:#ffffff1c;font:500 11.5px/20px system-ui,sans-serif;text-align:center}
+.phone-ui.desk .goto svg{margin-left:4px}
+.phone-ui.desk .island-scroll{padding-right:4px}
+@media(prefers-reduced-motion:no-preference){.phone-ui.desk .atlas{animation:rise .2s ease-out}}
+@media(max-width:760px){
+  .phone-ui.desk .atlas .map-head{flex-wrap:wrap}
+  .phone-ui.desk .map-search{flex:1 1 0}
+  .phone-ui.desk .atlas .map-head .selection{order:1;flex:1 0 100%}
+  .phone-ui.desk .island-view{grid-template:minmax(125px,42%) minmax(0,1fr)/minmax(0,1fr)}
+  .phone-ui.desk .island-crop{order:0}
+}

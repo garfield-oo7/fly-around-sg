@@ -5,8 +5,11 @@ import {isRoadDeck,nearY} from '../core/roads';
 import {along,inPoly,lineLength,offsetLine} from '../core/geo';
 import type {Pen,V} from './pen';
 import {depotNorth,depotSouth} from './buildingLinks';
+import {dewCover} from './dewCrossing';
 import {bridgeDoor,hospitalReturn,hospitalScreens,linkCover} from './coveredBridge';
 import {grandLanding,grandProfile} from './thomsonGrand';
+import {punggolSolid} from './punggolConnector';
+import {chantekSolid} from './chantekUnderpass';
 
 // A few walks turn back inside the 16 m margin. A majority vote along
 // the line would choose a clipped copy, or draw both copies. Use the tile
@@ -29,7 +32,9 @@ const adjoining:Record<string,string[]>={
   '-9_6':['w1162545207','w1272842498','w1272842499','w1162545229'],
   '-9_7':['w1162545230'],
   '2_-2':['w618575245'],'2_-3':['w1314036591'],
-  '5_-25':['w1436429852'],'5_-26':['w1436429850']
+  '5_-25':['w1436429852'],'5_-26':['w1436429850'],
+  // Garden Link and the loop deck at Tampines Eco Green.
+  '20_-18':['w736677885'],'21_-18':['w461441405']
 };
 export function adjoiningWalks(i:number,j:number,roads:Road[],skip:Set<string>){
   const ids=adjoining[i+'_'+j];
@@ -101,9 +106,9 @@ const banks:Record<string,Landing[]> = {
   w203976196: [["w45158057",0,-11294.4,-13516.7,4.3,2.15,0.002,3],["w203976195",-1,-11298.4,-13504.2,4.5,1.4,0.002,3]],
   w260585703: [["w1023819609",0,-11265.2,-13490.1,5.8,0.6,-0.039,2.5],["w700626453",-1,-11268.4,-13480.1,5.7,0.6,0.026,2.5]],
   w804545416: [["w804545415",0,-11484,-12550.5,5.1,0.7,-0.098,1.8]],
-  w135956856: [["w719082878",-1,-10978.3,-6664.3,9.6,3.4,0.442,17]],
-  w899774744: [["w1306710314",0,-10984.8,-6679.3,12.1,1.15,0.172,2.5]],
-  w465466228: [["w719082877",0,-10972.9,-6651.5,8.4,2.35,0.306,10.2]],
+  w135956856: [["w719082878",-1,-10978.3,-6664.3,16.8,3.4,0.44,17],["w162780471",0,-10986.9,-6655.8,15.5,5,-0.15,17]],
+  w899774744: [["w1306710314",0,-10984.8,-6679.3,15.4,1.15,0.2,2.5]],
+  w465466228: [["w719082877",0,-10972.9,-6651.5,16.8,2.35,0.29,10.2],["w465466226",-1,-10981.8,-6643.1,15.5,4,-0.1,10.2]],
   w314354009: [["w104956826",-1,-9450.4,-3756.2,5.8,4.7,0.019,7.8]],
   w262885943: [["w1006761163",-1,-7100,-12951.4,26.2,1.8,0.27,2.5]],
   w188600762: [["w188600758",0,-4556,2278.2,2.1,0.9,0.135,2.5]],
@@ -330,6 +335,21 @@ const profiles:Record<string,Profile>={
   w952757553:[[13268.6,-5331.5],[4.2,4.25,4.3,4.4,4.5,4.55],undefined,[1.1,4.62]],
   w896423143:[[13317.4,-4496.6],[4.45,4.55,4.65,4.8,5,5.2,5.4,5.5,5.5],[3,4.45]],
   w42064036:[[14726.7,-11696.4],[4.6,4.15,3.45,2.7,1.95,1.2],[1.65,4.65],[3.5,1]],
+  // Footbridges between the old fish ponds on Pulau Ubin. Their packed ends
+  // hang up to 4 m above banks that the shoreline grid sets at 0.6 to 1.5 m.
+  w188067613:[[13004.2,-14354.8],[1.15,1.5,1.45,.95]],
+  w188069292:[[13032.9,-14237.4],[1,1.25,.95]],
+  w188067615:[[13044,-14212],[1.3,1.5,1.5,1.35]],
+  w188591269:[[13060.8,-14219.6],[1.35,1.5,1.5,1.25]],
+  w188067618:[[12923.8,-14394.3],[.95,.95]],
+  w188073799:[[13004.8,-13987.8],[1.35,1.65,1.55]],
+  w188071058:[[12482.5,-14120.1],[1.25,1.65,1.55,1.05]],
+  w188291287:[[11829.1,-12745],[.95,1.15,.95]],
+  w188236002:[[12030.8,-13007],[1.1,1.5,1.55,1.2]],
+  w189037809:[[11770.3,-13315.8],[.98,.98]],
+  w236943699:[[11523.2,-13060.3],[1.05,1.25,1.05]],
+  w477059132:[[13620.6,-13595.8],[1.15,1.5,1.5,1.3]],
+  w477059130:[[13646.7,-13609.4],[1.05,1.3,1.05]],
 };
 // The mapped pedestrian line sits on Kallang Road's edge marking. Follow
 // the covered walk between the canal fence and the parapet instead.
@@ -350,10 +370,12 @@ export function canopyDeck(i:number,j:number,q:number[]){
   if(i===-30&&j===-13&&q[0]===3682&&q[1]===2999)
     return (x:number,z:number)=>nearY(jurongWest.pts,jurongWest.y,x,z);
   if(i===1&&j===-5&&q[0]===1522&&q[1]===1433)
-    return (x:number,z:number)=>x>=97&&x<=123?nearY(victoriaWalk.pts,victoriaWalk.y,x,z):-Infinity
+    return (x:number,z:number)=>x>=97&&x<=123?nearY(victoriaWalk.pts,victoriaWalk.y,x,z):-Infinity;
+  return dewCover(i,j,q)
 }
 export function bankProfile(r:Road,ox:number,oz:number):Road{
   if(!r.bridge||!r.y||r.walk)return r;
+  if(punggolSolid.has(r.id)||chantekSolid.has(r.id)||r.id==='w135856653'||r.id==='w135856654')return {...r,solidDeck:true};
   // Keep the common traffic node, but start each CTE slip in its own
   // half of the approach so both outer parapets follow the deck edge.
   if(ox===512&&oz===-5632&&(r.id==='w34123955'||r.id==='w696951579')){

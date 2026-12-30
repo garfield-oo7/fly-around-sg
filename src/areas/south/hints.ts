@@ -18,8 +18,10 @@ export const sentosaWild=(x:number,z:number)=>!white(x,z);
 export const ring=(ps:[number,number,number][])=>(x:number,z:number)=>!ps.some(p=>Math.hypot(x-p[0],z-p[1])<p[2]);
 /** Gun pits, tunnel mouth, obelisk and beacon at Labrador stand on open ground. */
 export const clearings=ring([[-5801,2187,14],[-5848,2140,13],[-5899,2018,12],[-5890,2028,8]]);
-/** Berlayer Creek's boardwalk. The map has only its north end (w690979400); the rest follows the landward edge of the mapped mangrove, where dated photographs with positions put it. */
-export const CREEK:Pt[]=[[-5971,1538],[-5954,1545],[-5943,1557],[-5938,1584],[-5937,1611],[-5929,1639],[-5916,1662],[-5900,1676],[-5881,1709],[-5845,1746],[-5818,1778],[-5782,1812],[-5745,1851],[-5724,1868],[-5699,1899],[-5667,1927],[-5634,1964],[-5603,1994],[-5571,2032],[-5537,2071],[-5512,2093],[-5489,2112],[-5481,2124]];
+/** Berlayer Creek's boardwalk. It starts at the plaza by Labrador Park MRT and keeps to NParks' track as far as z 1605. The rest follows the landward edge of the mapped mangrove, where dated photographs with positions put it. */
+export const CREEK:Pt[]=[[-5896.5,1434.8],[-5896.5,1463.4],[-5913.2,1483.9],[-5923.3,1484.1],[-5932.3,1489.1],[-5931.7,1534.4],[-5932.8,1545],[-5930.7,1557.9],[-5932.5,1571],[-5931.6,1604.9],[-5929,1639],[-5916,1662],[-5900,1676],[-5881,1709],[-5845,1746],[-5818,1778],[-5782,1812],[-5745,1851],[-5724,1868],[-5699,1899],[-5667,1927],[-5634,1964],[-5603,1994],[-5571,2032],[-5537,2071],[-5512,2093],[-5489,2112],[-5481,2124]];
+/** The two look-outs over the creek, from the boardwalk out, on NParks' track. */
+export const LOOKOUTS:Pt[][]=[[[-5738.9,1855.9],[-5735.7,1852.4],[-5736,1845.9]],[[-5566,2039.5],[-5561.2,2035.3],[-5559.6,2032.6]]];
 const MUD:Pt[]=[[-5933,1525],[-5928,1607],[-5916,1651],[-5886,1712],[-5748,1856],[-5639,1968],[-5540,2075],[-5491,2116],[-5475,2130],[-5492,2081],[-5461,2100],[-5436,2107],[-5526,2016],[-5799,1747],[-5843,1703],[-5877,1657],[-5898,1628],[-5892,1583],[-5893,1443],[-5929,1443]];
 export const creekWild=(x:number,z:number)=>!inPoly(x,z,MUD)&&!CREEK.some((q,i)=>i>0&&segDist(x,z,CREEK[i-1],q)<3.4);
 /** The Sentosa Boardwalk's two edges, from the mapped plaza over the water. */

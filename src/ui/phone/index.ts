@@ -1,48 +1,15 @@
 import './controls.css'
+import type {Destination} from '../../core/destinations'
 import type {Game} from '../../core/game'
-import {MERLION_PARK,PLACES,TIMES} from '../../core/scenes'
+import {PLACES,TIMES} from '../../core/scenes'
+import {geography,startOfTrip} from './geography'
 import {createHud} from './hud'
 import {openMenu} from './menu'
 import {createMap} from './map'
-import {AWAY,CUSTOM_HOUR,LIVE,type MenuTab,type PhoneActions} from './shared'
-
-function geography(game:Game) {
-  const region=game.region!
-  const points=PLACES.map(p=>region.fromLatLon(p.lat,p.lon))
-  const names=region.index.places?.filter(p=>p.k==='town'||p.k==='island'||p.k==='mrt')??[]
-  function placeIndex() {
-    const {x,z}=(game.fly.on?game.fly:game.player).pos
-    const [mx,mz]=MERLION_PARK,parkRadius=200
-    if(Math.hypot(x-mx,z-mz)<parkRadius)return 0
-    let best=1100,index=AWAY
-    points.forEach(([px,pz],i)=>{
-      const d=Math.hypot(px-x,pz-z)
-      if(d<best){best=d;index=i}
-    })
-    return index
-  }
-  function placeName() {
-    const p=PLACES[placeIndex()]
-    if(p)return p.name
-    const {x,z}=(game.fly.on?game.fly:game.player).pos
-    let best=1800,name='Singapore'
-    for(const pt of names){
-      const d=(pt.x-x)**2+(pt.z-z)**2
-      if(d<best*best){best=Math.sqrt(d);name=pt.n}
-    }
-    return name
-  }
-  return {placeIndex,placeName,points}
-}
-
-function startOfTrip(game:Game) {
-  const {pos:{x,z},yaw,pitch}=game.fly.on?game.fly:game.player
-  const deck=new URL(game.link()).searchParams.has('deck')
-  return {x,z,yaw,pitch,up:game.fly.on?Math.max(4,game.fly.up):0,deck}
-}
+import {CUSTOM_HOUR,LIVE,keepFocus,type MenuTab,type PhoneActions} from './shared'
 
 export function phone(game:Game,ui:HTMLElement) {
-  const {input,fly,player,env}=game
+  const {input,fly,env}=game
   const root=document.createElement('div')
   root.className='phone-ui'
   const layer=document.createElement('div')
@@ -53,7 +20,7 @@ export function phone(game:Game,ui:HTMLElement) {
   toast.setAttribute('role','status')
   root.append(layer,toast)
   const {placeIndex,placeName,points}=geography(game)
-  let origin=startOfTrip(game),timer=0,busy=false
+  let origin=startOfTrip(game),timer=0,busy=false,width=0
   let overlay:MenuTab|'map'|undefined,dispose:(()=>void)|undefined,previous:HTMLElement|null=null
   function notify(text:string) {
     clearTimeout(timer)
@@ -85,11 +52,9 @@ export function phone(game:Game,ui:HTMLElement) {
   function stop() {
     controls.cancel()
     input.clear()
-    player.speed=0
-    player.goal=null
-    if(fly.on)fly.start(fly.pos,fly.yaw,fly.pitch)
+    game.stopMotion()
   }
-  function show(view:MenuTab|'map') {
+  function show(view:MenuTab|'map',search=false) {
     if(busy)return
     if(!overlay)previous=document.activeElement instanceof HTMLElement?document.activeElement:null
     dispose?.()
@@ -99,9 +64,9 @@ export function phone(game:Game,ui:HTMLElement) {
     controls.hud.hidden=true
     layer.hidden=false
     overlay=view
-    dispose=view==='map'?map.open(layer):openMenu(layer,game,actions,view)
+    dispose=view==='map'?map.open(layer,search):openMenu(layer,game,actions,view)
     game.setAtlasOpen(view==='map')
-    layer.querySelector<HTMLElement>('[aria-selected=true], .map-x')?.focus({preventScroll:true})
+    if(!search)layer.querySelector<HTMLElement>('[role=tab][aria-selected=true], .map-x')?.focus({preventScroll:true})
   }
   function close() {
     dispose?.()
@@ -143,22 +108,29 @@ export function phone(game:Game,ui:HTMLElement) {
     const p=PLACES[i],[x,z]=points[i]
     const up=p.up||(fly.on?Math.max(4,fly.up):0)
     void travel(async()=>{
-      await game.go(x,z,p.heading*Math.PI/180,up)
+      if(!await game.go(x,z,p.heading*Math.PI/180,up))return notify('Could not reach this view. Try again.')
       origin=startOfTrip(game)
       map.resetTrip()
-      notify(p.name+(p.up?' · Flying':''))
+      notify(p.name+(fly.on?' · Flying':''))
     })
   }
   function reset() {
     const {x,z,yaw,up,pitch,deck}=origin
     void travel(async()=>{
-      await game.go(x,z,yaw,up,pitch,deck?'deck':undefined)
+      if(!await game.go(x,z,yaw,up,pitch,deck?'deck':undefined))return notify('Could not return to the start. Try again.')
       map.resetTrip()
       notify('Back at the start')
     })
   }
-  const actions:PhoneActions={place,placeIndex,placeName,time,nextTime,timeIndex,timeName,clock,reset,origin:()=>origin,
-    menu:show,map:()=>show('map'),close,guide:value=>{fly.followGaze=value},follows:()=>fly.followGaze}
+  // The map stays open during a trip from its search, so that trip has no part in `busy`.
+  function arrived(to:Destination) {
+    origin=startOfTrip(game)
+    map.resetTrip()
+    close()
+    notify(to.name+(fly.on?' · Flying':''))
+  }
+  const actions:PhoneActions={place,arrived,placeIndex,placeName,time,nextTime,timeIndex,timeName,clock,reset,origin:()=>origin,
+    menu:tab=>show(tab),map:search=>show('map',search),close,guide:value=>{fly.followGaze=value},follows:()=>fly.followGaze}
   const map=createMap(game,actions)
   const controls=createHud(root,game,actions,map.mini,switchMode)
   function sync() {
@@ -168,6 +140,9 @@ export function phone(game:Game,ui:HTMLElement) {
   }
   function layout() {
     const w=innerWidth,h=innerHeight,wide=w>h
+    // On some phones the software keyboard takes half the height. The phone has not turned.
+    if(w===width&&document.activeElement?.matches('.map-search input'))return
+    width=w
     root.classList.toggle('wide',wide)
     root.classList.toggle('compact',wide?w<690||h<360:w<375||h<720)
     root.classList.toggle('small',!wide&&(w<351||h<600))
@@ -179,25 +154,16 @@ export function phone(game:Game,ui:HTMLElement) {
     catch{show('share')}
   }
   function shortcut(e:KeyboardEvent) {
-    if(!game.going||busy||e.metaKey||e.ctrlKey||e.altKey||e.defaultPrevented)return
-    if(overlay&&e.key==='Tab'){
-      const list=[...layer.querySelectorAll<HTMLElement>('a[href],button,input,[tabindex]')]
-        .filter(el=>el.tabIndex>=0&&!el.matches(':disabled')&&el.getClientRects().length)
-      if(!list.length)return
-      const first=list[0],last=list[list.length-1]
-      if(!layer.contains(document.activeElement)||(e.shiftKey?document.activeElement===first:document.activeElement===last)){
-        e.preventDefault()
-        ;(e.shiftKey?last:first).focus()
-      }
-      return
-    }
+    if(!game.going||busy||e.metaKey||e.ctrlKey||e.altKey||e.defaultPrevented||e.isComposing)return
+    if(overlay&&e.key==='Tab'){keepFocus(e,layer);return}
     if(e.code!=='Escape'&&(e.target as Element)?.matches?.('input,textarea,select,[contenteditable]'))return
     const n=/^Digit\d$/.test(e.code)?+e.code[5]:-1
     let run:(()=>void)|undefined
-    if(e.code==='Escape'&&overlay)run=close
+    if(e.code==='Escape'&&overlay)run=()=>{if(!map.escape())close()}
+    else if(e.key==='/')run=overlay==='map'?map.find:()=>show('map',true)
     else if(e.key==='?')run=()=>show('help')
     else if(e.code==='KeyH')run=overlay?close:()=>show('places')
-    else if(e.code==='KeyM')run=overlay==='map'?close:actions.map
+    else if(e.code==='KeyM')run=overlay==='map'?close:()=>show('map')
     else if(!overlay){
       if(e.code==='KeyF')run=switchMode
       else if(e.code==='KeyL')run=copy

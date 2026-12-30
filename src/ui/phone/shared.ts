@@ -1,19 +1,28 @@
+import type {Destination} from '../../core/destinations'
 export {credits} from '../credits';
 
 export const AWAY=-1,LIVE=-1,CUSTOM_HOUR=-2
 
 export type MenuTab='places'|'time'|'controls'|'share'|'help'
-export interface PhoneActions {
+/** What the big map asks of whoever shows it, on a phone or a laptop. */
+export interface MapActions {
   close():void
-  map():void
-  menu(tab:MenuTab):void
+  /** Open the map, with the search field ready to type in. */
+  map(search?:boolean):void
   place(index:number):void
-  time(index:number):void
-  nextTime():void
-  reset():void
+  /** A trip from the search has ended at this place. */
+  arrived(to:Destination):void
+  /** Back to where the trip began. A laptop has no such thing. */
+  reset?():void
   origin():{x:number;z:number}
   placeName():string
   placeIndex():number
+}
+export interface PhoneActions extends MapActions {
+  menu(tab:MenuTab):void
+  time(index:number):void
+  nextTime():void
+  reset():void
   timeIndex():number
   timeName():string
   clock():string
@@ -45,9 +54,35 @@ const symbols:Record<string,string>={
  roller:'M7 6V5a3 3 0 0 1 3-3h4a3 3 0 0 1 3 3v14a3 3 0 0 1-3 3h-4a3 3 0 0 1-3-3zM10 9h4m-4 3h4m-4 3h4',
  reset:'M3 9A9 9 0 1 1 5 18M3 3v6h6',
  next:'M3 12h18m-7-7 7 7-7 7',
+ search:'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15.6 15.6 21 21',
+ train:'M8 3h8a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zM5 11h14M8.6 14.6h.1m6.6 0h.1M8.5 18 6 21.5m9.5-3.5 2.5 3.5',
+ tree:'M12 2.5 6.5 9.5H9l-4 6h14l-4-6h2.5zM12 15.5v6',
+ peak:'M2 20 9 7l4.5 8M11 20l5.5-9L22 20z',
 };
 
 export function icon(name:string){
   if(!Object.hasOwn(symbols,name))return '';
   return `<svg viewBox="0 0 24 24" class="g icon-${name}" aria-hidden="true"><path d="${symbols[name]}"/></svg>`;
+}
+
+export function button(symbol:string,label:string,run:()=>void,text=''){
+  const b=document.createElement('button')
+  b.type='button'
+  b.setAttribute('aria-label',label)
+  b.innerHTML=icon(symbol)
+  if(text)b.append(text)
+  b.onclick=run
+  return b
+}
+
+/** Tab goes round inside an open dialog. */
+export function keepFocus(e:KeyboardEvent,layer:HTMLElement){
+  const list=[...layer.querySelectorAll<HTMLElement>('a[href],button,input,[tabindex]')]
+    .filter(el=>el.tabIndex>=0&&!el.matches(':disabled')&&el.getClientRects().length)
+  if(!list.length)return
+  const first=list[0],last=list[list.length-1]
+  if(!layer.contains(document.activeElement)||(e.shiftKey?document.activeElement===first:document.activeElement===last)){
+    e.preventDefault()
+    ;(e.shiftKey?last:first).focus()
+  }
 }

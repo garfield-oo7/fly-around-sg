@@ -16,6 +16,7 @@ export function reservoirDocks(i:number,j:number,d:RegionData,b:Batcher,w:DockWo
   if((i===-5&&j===-39)||((i===-17||i===-22)&&j===16)||(i===-21&&j===15))return coastalPiers(i,j,d,b,w);
   if((i===-5&&j===15)||(i===-2&&(j===12||j===13))||((i===-1||i===0)&&j===13))return southernDocks(i,j,d,b,w);
   if(i===14&&j===-13)return bedok(b,w);
+  if(i===-21&&j===-3)return lookoutJetty(d,b,w);
   if(i===14&&j===-12)return floatingWalk(d,b,w,lights);
   if(i===-5&&(j===-28||j===-27)){
     const p=d.areas.find(a=>a.id==='w1093320720'&&a.kind==='pier');
@@ -56,6 +57,37 @@ export function reservoirDocks(i:number,j:number,d:RegionData,b:Batcher,w:DockWo
     w.addSurface(a.poly,y,a.holes);
     // The shore falls away below the landward end of the jetty.
     for(const [x,z] of a.poly)pile(x,z,y-.59)
+  }
+  pen.flush(b)
+}
+
+/** West Coast Park's lookout jetty off the promenade, OpenStreetMap way 447794963. Photos in a guide of 2024 (littledayout.com) show a deck level with
+    the top of the sea wall, with a rail, on one column near the far end. Sizes and height are judged. */
+function lookoutPlan(d:RegionData){
+  const p=d.areas.find(a=>a.id==='w447794963'&&a.kind==='pier')?.poly;
+  if(p?.length!==4)return;
+  // Corners run from the far end to the bank and back. The deck reaches 3 m into the bank, past the strip of shore where nobody can stand.
+  const [farB,nearB,nearA,farA]=p,y=2.75,L=dist(farB,nearB),ux=(farB[0]-nearB[0])/L,uz=(farB[1]-nearB[1])/L;
+  const back=([x,z]:Pt):Pt=>[x-ux*3,z-uz*3],deck=[farB,back(nearB),back(nearA),farA];
+  const mid=(s:number):Pt=>[(farA[0]+farB[0])/2-ux*s,(farA[1]+farB[1])/2-uz*s];
+  return {farB,nearB,nearA,farA,deck,y,L,ux,uz,mid}
+}
+function lookoutJetty(d:RegionData,b:Batcher,w:DockWorld){
+  const plan=lookoutPlan(d);if(!plan)return;
+  const {farB,nearB,nearA,farA,deck,y,L,ux,uz,mid}=plan,pen=new Pen();
+  b.add(prism(deck,y-.4,y),'concrete',0xaaa294);
+  w.addSurface(deck,y,undefined,.4);
+  const [cx,cz]=mid(2.5);
+  pen.use('concrete',0x8f897d).pole(cx,-3,cz,y+2.6,.45,.45,12);
+  // Set in from the edge, along both sides and across the far end.
+  const inset=([x,z]:Pt,end:number):Pt=>{const m=mid(end?0:L),t=.12/dist([x,z],m);return[x+(m[0]-x)*t-ux*end,z+(m[1]-z)*t-uz*end]};
+  const rail=[inset(nearB,0),inset(farB,.12),inset(farA,.12),inset(nearA,0)];
+  for(let k=1;k<4;k++){
+    const a=rail[k-1],e=rail[k],n=Math.ceil(dist(a,e)/2),at=(t:number,h:number):V=>[a[0]+(e[0]-a[0])*t,y+h,a[1]+(e[1]-a[1])*t];
+    pen.use('steel',0xa9adaf,false);
+    for(const [h,r] of [[1.1,.03],[.78,.012],[.46,.012],[.14,.012]])pen.bar(at(0,h),at(1,h),r);
+    for(let q=k>1?1:0;q<=n;q++)pen.bar(at(q/n,0),at(q/n,1.1),.025);
+    w.addWall(a,e,y-.2,y+1.1,false)
   }
   pen.flush(b)
 }
@@ -128,8 +160,15 @@ function floatingWalk(d:RegionData,b:Batcher,w:DockWorld,lights?:GlowList){
   pen.flush(b)
 }
 
-// The next tile owns the west landing. This tile still needs its approach clear.
 export function clearDockApron(i:number,j:number,d:RegionData,soil:Soil,height:(x:number,z:number)=>number){
+  // The bank planting follows the water's edge, even under the concrete landing.
+  if(i===-21&&j===-3){
+    const plan=lookoutPlan(d);if(!plan)return;
+    const {mid,y,L,farA,farB}=plan;
+    (soil.walks??=[]).push({line:[mid(0),mid(L+3)],ys:[y,y],W:dist(farA,farB)/2});
+    return
+  }
+  // The next tile owns Bedok's west landing. This tile still needs its approach clear.
   const west=i===13&&j===-13;
   if(!west&&!(i===14&&j===-12))return;
   for(const r of d.roads){

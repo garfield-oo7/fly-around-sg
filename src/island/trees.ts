@@ -54,22 +54,84 @@ export function offTransit(t:number[],i:number,j:number){
   return kept
 }
 /** Surveyed crowns overhang the paths too. Keep the tree and its collision
- * together on the nearest dry verge. Exclude trails and elevated crossings. */
+ * together on the nearest dry verge. Natural trails follow in offTrails. */
 function paving(d:RegionData){
   const paths=d.roads.filter(r=>!r.bridge&&!r.tunnel&&!r.layer&&
     /^(footway|cycleway|path|pedestrian|steps)$/.test(r.cls)&&
-    /^(asphalt|concrete|paved|paving_stones|concrete:plates)$/.test(r.surface??''));
+    PAVED.test(r.surface??''));
   const segments=paths.flatMap(r=>r.pts.slice(1).map((b,k)=>{
-    const a=r.pts[k],w=Math.min(3,(r.width||2.4)/2)+.35;
+    const a=r.pts[k],w=Math.min(3,(r.width||2.4)/2)+(r.verge??.35);
     const poly:Pt[]=[[Math.min(a[0],b[0])-w,Math.min(a[1],b[1])-w],[Math.max(a[0],b[0])+w,Math.max(a[1],b[1])+w]];
     return {a,b,w,poly}
   }));
   const index=new PolyIndex(segments,16);
   return (x:number,z:number)=>index.near(x,z).some(p=>segDist(x,z,p.a,p.b)<p.w)
 }
+const TRAIL=/^(footway|cycleway|path|steps|track|bridleway)$/;
+const NATURAL=/^(ground|dirt|earth|mud|gravel|fine_gravel|compacted|unpaved|rock|wood|metal)$/;
+const PAVED=/^(asphalt|concrete|paved|paving_stones|concrete:plates)$/;
+/** A paved stair or path this narrow, in metres, is no wider than a trail: a trunk on its verge still fills it. */
+const NARROW=1.5;
+const WET=/^(water|river|canal|basin|lake|reservoir|pond|pool|dock|marina)$/;
+/** Island.showNear stops a walker with a post 5 m up each trunk. A deck this
+ * high above the ground passes over it, so the trees below can stay. */
+const OVERHEAD=4.6;
+export interface TrailSpan{a:Pt;b:Pt;/** Half the width, in metres. */w:number;poly:Pt[]}
+/** Natural walking trails a trunk could block, including low footbridges.
+ * Forest tracks shared with bicycles are mapped as cycleways, and people walk
+ * those too. Unmarked surfaces, grass, underpasses and tall bridges are not
+ * trails here. Boardwalks clear their own trees in kit/walkspace.ts. */
+export function trailSpans(d:RegionData,g:Pick<Ground,'height'>):TrailSpan[]{
+  const out:TrailSpan[]=[];
+  for(const r of d.roads){
+    const kind=r.surface??'',trail=NATURAL.test(kind)||PAVED.test(kind)&&!!r.width&&r.width<=NARROW;
+    if(r.tunnel||r.walk||!TRAIL.test(r.cls)||!trail||!r.bridge&&(r.layer??0)<0)continue;
+    const over=(k:number)=>r.y!==undefined&&r.y[k]-g.height(...r.pts[k])>=OVERHEAD;
+    for(let k=1;k<r.pts.length;k++){
+      if(r.bridge&&(!r.y||over(k-1)&&over(k)))continue;
+      out.push(span(r.pts[k-1],r.pts[k],r.width))
+    }
+  }
+  return out
+}
+/** Radius in metres allowed for the stoutest trunk. */
+const STOUT=1;
+function span(a:Pt,b:Pt,width:number):TrailSpan{
+  // A walker is .64 m across, even on a narrower trail.
+  const w=Math.max(.4,(width||2)/2),m=w+STOUT;
+  return {a,b,w,poly:[[Math.min(a[0],b[0])-m,Math.min(a[1],b[1])-m],[Math.max(a[0],b[0])+m,Math.max(a[1],b[1])+m]]}
+}
+const crosses=(index:PolyIndex<TrailSpan>,x:number,z:number,r:number)=>index.near(x,z).some(s=>segDist(x,z,s.a,s.b)<s.w+r);
+/** Keep the whole width of a natural trail clear of the trunk, not only of its
+ * centre. Step to the nearest dry, level spot off every path, or return null. */
+function offTrails(d:RegionData,g:Ground,m:RoadMask){
+  const spans=trailSpans(d,g);
+  if(!spans.length)return;
+  const trails=new PolyIndex(spans,16);
+  let blocked:((x:number,z:number,r:number)=>boolean)|undefined;
+  function obstacles(){
+    const ways=new PolyIndex(d.roads.filter(r=>!r.tunnel).flatMap(r=>r.pts.slice(1).map((b,k)=>span(r.pts[k],b,r.width))),16);
+    const solid=new PolyIndex([...d.buildings,...d.areas.filter(a=>WET.test(a.kind))]);
+    return (x:number,z:number,r:number)=>crosses(ways,x,z,r)||
+      [[0,0],[r,0],[-r,0],[0,r],[0,-r]].some(([u,v])=>g.shore(x+u,z+v)<1||solid.has(x+u,z+v)||m.any&&m.road(x+u,z+v))
+  }
+  return (x:number,z:number,crown:number,turn:number):Pt|null=>{
+    // flora.ts picks the final species and girth. 99 trunks in 100 stay within a fifth of the crown.
+    const trunk=Math.min(STOUT,Math.max(.35,.2*crown));
+    if(!crosses(trails,x,z,trunk))return [x,z];
+    blocked??=obstacles();
+    const y=g.height(x,z);
+    for(let r=.5;r<=4;r+=.5)for(let k=0;k<16;k++){
+      const a=turn*6+k*Math.PI/8,u=x+r*Math.cos(a),v=z+r*Math.sin(a);
+      if(u<.5||v<.5||u>511.5||v>511.5||Math.abs(g.height(u,v)-y)>.3+.5*r||blocked(u,v,trunk))continue;
+      return [u,v]
+    }
+    return null
+  }
+}
 export function offPaving(t:number[],m:RoadMask,d:RegionData,g:Ground){
   if(!t.length)return t;
-  const paved=paving(d),kept:number[]=[];
+  const paved=paving(d),clear=offTrails(d,g,m),kept:number[]=[];
   let buildings:PolyIndex<RegionData['buildings'][number]>|undefined;
   for(let n=0;n<t.length;n+=6){
     let x=t[n],z=t[n+1];
@@ -83,6 +145,11 @@ export function offPaving(t:number[],m:RoadMask,d:RegionData,g:Ground){
         x=u;z=v;found=true;break
       }
       if(!found)continue
+    }
+    if(clear){
+      const p=clear(x,z,t[n+3],t[n+5]);
+      if(!p)continue;
+      [x,z]=p
     }
     kept.push(x,z,t[n+2],t[n+3],t[n+4],t[n+5])
   }

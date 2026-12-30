@@ -1,7 +1,10 @@
+import {tengahHeight} from './tengah';
 import {Earcut} from 'three/src/extras/Earcut.js';
 import type {TerrainData} from '../core/types';
 import {farPaint,hx,spot} from '../kit/buildings';import {obb} from '../kit/roofs';import {styleId} from '../kit/facepen';import {worksKind,type Zones} from './format';
 import {centreOf,indexFar,wantedSquare,type FarWindow} from './farFile';
+import {mandaiSkyline} from './mandaiSupports';
+import {coastalSkyline} from './coastalConnector';
 export {indexFar,type FarWindow} from './farFile';
 /* Every tall or large building of the island as a plain block, for the view beyond the streamed tiles. Runs in a worker.
    Format: docs/island-data.md, far.bin. Blocks are grouped in 4 km squares so whole squares can be skipped when out of sight. */
@@ -17,12 +20,12 @@ export function buildFar(data:ReturnType<typeof indexFar>,T:TerrainData,zones:Zo
   const {X,Z,H,U,I,J,P,C,F,W,K,PW,PK,num,cor,bins,at}=data;
   const from=(ix:Uint8Array|null,pal:Uint8Array|null,k:number):[number,number,number]|null=>ix&&ix[k]?[pal![ix[k]*3],pal![ix[k]*3+1],pal![ix[k]*3+2]]:null;
   const i0=Math.floor(T.x0/512),j0=Math.floor(T.z0/512);
-  const ground=(x:number,z:number)=>{const u=Math.max(0,Math.min(T.nx-1,Math.round((x-T.x0)/T.cell))),v=Math.max(0,Math.min(T.nz-1,Math.round((z-T.z0)/T.cell)));return Math.max(1.5,T.heights[v*T.nx+u])};
+  const ground=(x:number,z:number)=>{const u=Math.max(0,Math.min(T.nx-1,Math.round((x-T.x0)/T.cell))),v=Math.max(0,Math.min(T.nz-1,Math.round((z-T.z0)/T.cell)));return Math.max(1.5,tengahHeight(x,z,T.heights[v*T.nx+u]))};
   type P2=[number,number];const out:FarChunk[]=[];for(const[q,l]of bins){if(only&&!wantedSquare(q,only))continue;
     const [cx,cz]=centreOf(q);
     // One pass gathers rings (a tower may have a stepped top and a plant box), the second writes walls first and roofs after.
     const R:{p:P2[];y0:number;y1:number;rgb:[number,number,number];roof:[number,number,number];ac:[number,number,number];st:number;ij:[number,number];h:number;tall:number;cor:number}[]=[];let nw=0,nr=0,top=0;
-    for(const k of l){const N=C[k],x0=X[k]/10,z0=Z[k]/10,g=ground(x0,z0),H_=H[k]/10,y1=g+H_,y0=g+(U[k]?U[k]/10:-4),pts:P2[]=[];if(N<3)continue;for(let i=0;i<N;i++){const e=(at[k]+i)*2;pts.push([x0+P[e]/10,z0+P[e+1]/10])}
+    for(const k of l){const N=C[k],x0=X[k]/10,z0=Z[k]/10,g=ground(x0,z0),H_=H[k]/10,y1=g+H_,y0=g+(U[k]?U[k]/10:-4),pts:P2[]=[];if(N<3||mandaiSkyline(X[k],Z[k],U[k])||coastalSkyline(X[k],Z[k]))continue;for(let i=0;i<N;i++){const e=(at[k]+i)*2;pts.push([x0+P[e]/10,z0+P[e+1]/10])}
       let ar=0;for(let i=0;i<N;i++){const p=pts[i],r=pts[(i+1)%N];ar+=p[0]*r[1]-r[0]*p[1]}if(ar>0)pts.reverse();// Now every wall faces out.
       const z=zones[I[k]+'_'+J[k]];
       const wk=z&&worksKind(z,CLASS[F[k]],P.subarray(at[k]*2,at[k+1]*2),H_,X[k]-I[k]*5120,Z[k]-J[k]*5120);

@@ -1,16 +1,20 @@
+import {tengahHeight} from './tengah';
 import {TALL} from '../landmarks/sites';
 import {readFoundation} from './foundations';
 import {immutableUntil} from './tileFiles';
 declare const __SUPPORT__:string[];
 import {MapConnectionError,readMap,TilePort} from './connection';
 import {groundMesh,gridHeight} from './terrain';
+import {coverGround,walkDeck,type CutDeck} from './cutDeck';
+import {overSubway} from './pedestrianSubway';
+import {onChantekDeck} from './chantekUnderpass';
 import {hasLoop,markLoop} from './stadiumLoop';
 import {family} from '../core/family';import {joinSurfaces} from '../areas/marinabay/surfaces';import {ironMat} from '../areas/marinabay/west/iron';import {panel} from '../areas/marinabay/east/util';import {bulb} from '../areas/marinabay/lamps';
 import * as T from 'three';
 import type {AreaModule,Ctx,Place,Pt,TerrainData,Zone} from '../core/types';
 import {uniforms,type Env} from '../core/env';import {LEVEL,PHONE} from '../core/level';import {mark as crumb} from '../core/boot';import {at,packedMap} from '../core/at';import {calm,calmed} from '../core/calm';import {breath,paced} from '../core/pace';import {World} from '../core/world';import {Water} from '../core/water';import {Batcher} from '../core/batch';import {groundMaterial} from '../core/ground';import {mat} from '../core/materials';import {GlowList} from '../core/glow';import {skyUniforms} from '../core/skylight';
-import {facadeMaterial} from '../kit/buildings';import {Kit} from '../kit';import {Flora} from '../kit/flora';import type {Soil} from '../kit/soil';import {KINDS} from '../kit/plantgeo';import {bakeMs} from '../kit/impostor';
-import {clamp,inRing,lerp,mulberry,segDist} from '../core/geo';import {Windows,winUniforms,TILE,type Block} from './windows';import {unpack,type Packed} from './pack';import {localTerrain,unzip,type Index} from './format';import type {Ask} from './tile.worker';import type {StreetOut} from './street';import type {Drive} from './lanes';import {Far} from './far';import {Traffic} from './traffic';import {Shrubs} from './shrubs';import {Working} from './working';import {roadPaint,rodMaterial,nameplates} from './streetmat';import {signFaces} from './signs';import {wearMaterial} from './wear';
+import {facadeMaterial} from '../kit/buildings';import {Kit} from '../kit';import {Flora} from '../kit/flora';import type {Soil} from '../kit/soil';import type {Slab} from '../kit/slabs';import {KINDS} from '../kit/plantgeo';import {bakeMs} from '../kit/impostor';
+import {clamp,inRing,lerp,mulberry,segDist} from '../core/geo';import {Windows,winUniforms,TILE,type Block} from './windows';import {unpack,type Packed} from './pack';import {ecoLinkFloor,ecoLinkTile} from './ecoLink';import {localTerrain,unzip,type Index} from './format';import type {Ask} from './tile.worker';import type {StreetOut} from './street';import type {Drive} from './lanes';import {Far} from './far';import {Traffic} from './traffic';import {Shrubs} from './shrubs';import {Working} from './working';import {roadPaint,rodMaterial,nameplates} from './streetmat';import {signFaces} from './signs';import {wearMaterial} from './wear';
 import {decodeHeights} from './elevations';
 import {estateMat} from '../kit/estatemat';import {forCard,letGoAll,squeeze} from '../core/card';import {tickLamps} from '../areas/marinabay/lamps';
 /* The whole of Singapore as one world. Tiles of 512 m come and go around the camera: `base` out to a few kilometres, `near` detail
@@ -25,7 +29,7 @@ const downtown=()=>{
   return packedMap?get(ROOT+'downtown.json').catch(full):full()
 };
 /** Materials that give light or are lit by lamps after dark. */const LIT=/facade|glass|flood|emissive|panel|curtain|lamp|iron|shell/;
-interface Base{packed?:ArrayBuffer;water?:(Zone & {y:number})[];longWalls?:boolean;meshes:Packed[];H:Float32Array;S:Float32Array;B:Uint8Array;/** Metres to inland water. */P?:Float32Array|null;any:boolean;dry:boolean;trees:Float32Array;a:Uint8Array;s:Uint8Array;lights:Float32Array;paint:ImageBitmap[]|null;walls:any[];top:number;ms:number}
+interface Base{packed?:ArrayBuffer;water?:(Zone & {y:number})[];longWalls?:boolean;meshes:Packed[];H:Float32Array;/** A deck over a cutting, drawn as ground. */lid?:CutDeck;S:Float32Array;B:Uint8Array;/** Metres to inland water. */P?:Float32Array|null;any:boolean;dry:boolean;trees:Float32Array;a:Uint8Array;s:Uint8Array;lights:Float32Array;paint:ImageBitmap[]|null;walls:any[];top:number;ms:number;/** Its road decks, for the plants. */slabs:Slab[]}
 interface Tile{key:string;i:number;j:number;state:0|1|2|'heights';base?:Base;
   foundationFailed?:boolean;levels?:Float32Array;reading?:AbortController;block?:Block;g:T.Group;ground?:T.Mesh;quarters:(T.Mesh|undefined)[];asked:boolean[];paintFailures?:number[];near:0|1|2;nearFailures?:number;nearG?:T.Group;/** Small street parts, only shown close by. */ fine?:T.Mesh[];/** Nets, court lines and slats of the estate grounds: gone by 250 m. */ slight?:T.Object3D[];/** Letters, stools and crates of shopfronts, in squares. */ small?:T.Mesh[];seen:number}
 interface Live{mod:AreaModule;root:T.Group;updates:((dt:number,t:number,p:T.Vector3)=>void)[];kit:Kit;places:Place[];built:boolean;building:boolean;/** Its shapes are made and only wait for the graphics card, so the next place can start. */waiting?:boolean;glow:GlowList;/** Failed so often, and not to be tried again before then. */fails?:number;after?:number}
@@ -59,8 +63,26 @@ const big=(m:AreaModule)=>!PHONE||!!m.skyline||TALL.has(m.id);
 const slipStart:Pt=[-11965.2,-6160],slipEnd:Pt=[-11982.3,-6132.8];
 /** Metres at which a hand-made place is built, and beyond which it goes again. */
 const reachOf=(m:AreaModule)=>Math.min(big(m)?LEVEL.reach:LEVEL.reach2,m.near??1/0),leaveOf=(m:AreaModule)=>big(m)?LEVEL.leave:LEVEL.leave2;
+/** A tile's streets and floors: standing, on their way, given up on, or not on the map. */
+export type Piece='ready'|'waiting'|'failed'|'none';
 export type Step='ground'|'landmark'|'green';
 /** A promise and the word that keeps it. */const gate=()=>{let go=()=>{};const p=new Promise<void>(ok=>{go=ok});return{p,go}};
+// Some bridges are built in one street tile even where the approach stairs
+// are in another. Request them by the ground they cover. Only list the part
+// outside the owning tile, so an unrelated street need not wait for them.
+const extensions=[
+  // kingAlbertBridge.ts, north stair and landing over Dunearn Road.
+  {i:-16,j:-11,x0:-8081,x1:-8044,z0:-5673,z1:-5632},
+  // siglapBridge.ts, foot of the seaward stair in East Coast Park.
+  {i:13,j:-5,x0:6981,x1:6999,z0:-2024,z1:-2019}
+];
+function streetDistance(i:number,j:number,x:number,z:number){
+  let d=Math.hypot(Math.max(i*TILE-x,0,x-(i+1)*TILE),Math.max(j*TILE-z,0,z-(j+1)*TILE));
+  for(const b of extensions)if(b.i===i&&b.j===j)
+    d=Math.min(d,Math.hypot(Math.max(b.x0-x,0,x-b.x1),Math.max(b.z0-z,0,z-b.z1)));
+  return d
+}
+
 export class Island{
   root=new T.Group();world=new World();water!:Water;windows:Windows;flora!:Flora;traffic=new Traffic();shrubs=new Shrubs();working:Working;far?:Far;live:Live[]=[];data!:Ctx['data'];index!:Index;terrain!:TerrainData;
   tiles=new Map<string,Tile>();have=new Set<string>();private free:TilePort[]=[];private pool:TilePort[]=[];private jobs=new Map<number,{ok:(v:any)=>void;no:(e:any)=>void;w:TilePort;init?:boolean;what?:string;at?:number;key?:string;extra?:boolean;/** Was free all along. */free?:boolean;part?:(p:any)=>void}>();private nid=1;/** What every worker is told first, and the signs once they have come: null if they never will. */private brief:Record<string,unknown>|null=null;private signs?:ArrayBuffer|null;private staff=1;private still=0;private spot:Pt=[0,0];private t=0;private order:[number,Tile][]=[];private wait=0;busy=0;
@@ -446,13 +468,37 @@ export class Island{
     if(field)return gridHeight(field,x-i*TILE,z-j*TILE);
     return k==='H'?this.rough(x,z):k==='S'?(this.rough(x,z,true)>.5?50:-50):k==='P'?40:0
   }
-  private rough(x:number,z:number,raw=false){const t=this.terrain,u=clamp((x-t.x0)/t.cell,0,t.nx-1.001),v=clamp((z-t.z0)/t.cell,0,t.nz-1.001),i=u|0,j=v|0,f=u-i,g=v-j,k=j*t.nx+i,H=t.heights,y=lerp(lerp(H[k],H[k+1],f),lerp(H[k+t.nx],H[k+t.nx+1],f),g);return raw?y:Math.max(1.8,y)}
+  private rough(x:number,z:number,raw=false){const t=this.terrain,u=clamp((x-t.x0)/t.cell,0,t.nx-1.001),v=clamp((z-t.z0)/t.cell,0,t.nz-1.001),i=u|0,j=v|0,f=u-i,g=v-j,k=j*t.nx+i,H=t.heights,y=lerp(lerp(H[k],H[k+1],f),lerp(H[k+t.nx],H[k+t.nx+1],f),g);return raw?y:Math.max(1.8,tengahHeight(x,z,y))}
   height(x:number,z:number){return this.grid(x,z,'H')}
   /** Height of the ground as it is drawn close by, for feet and wheels. No strings, no garbage: traffic asks hundreds of times a frame. */
   private under=(x:number,z:number)=>{
     // Seat wheels on the low canal bridges at International and Yuan Ching roads.
     if(x>=-16810&&x<=-16782&&z>=-4736&&z<=-4719||
-       x>=-14990&&x<=-14971&&z>=-6382&&z<=-6352)
+       x>=-14990&&x<=-14971&&z>=-6382&&z<=-6352||
+       // The Rail Corridor passes below Queensway, North Buona Vista Road and Commonwealth Avenue.
+       x>=-6400&&x<=-6310&&z>=-1024&&z<=-850||
+       x>=-7215&&x<=-7135&&z>=-2650&&z<=-2475||
+       // The trail cuts leave the ground below the carriageway on Lentor
+       // Avenue, Anchorvale Bridge, Choa Chu Kang Link, Punggol Way and Punggol Bridge. A box
+       // reaches past the ends of the decks: with one axle on the road and
+       // the other on the bank below, a vehicle sinks and tilts.
+       x>=-3200&&x<=-3160&&z>=-13062&&z<=-13004||
+       x>=3220&&x<=3385&&z>=-12480&&z<=-12430||
+       x>=-11548&&x<=-11485&&z>=-12105.5&&z<=-12063||
+       x>=5940&&x<=5988&&z>=-14542&&z<=-14496||
+       x>=3310&&x<=3530&&z>=-12880&&z<=-12818||
+       // Seletar South Link, whole: both its ends stand less than a metre above the bank.
+       x>=3970&&x<=4212&&z>=-13725&&z<=-13495||
+       // Both bridges of Pan-Island Expressway over Kheam Hock Road.
+       x>=-4066&&x<=-4014&&z>=-5078&&z<=-5027||
+       // The ends of Ang Mo Kio North Flyover, where the banks fall away below the deck.
+       x>=262&&x<=313&&z>=-10080&&z<=-10056||
+       x>=249&&x<=291&&z>=-10190&&z<=-10166||
+       // Both ends of the two slip roads over Rifle Range Road. The kerbs of the road below lie 1.5 m or more inside.
+       z>=-6373&&z<=-6338&&(x>=-8520&&x<=(z<-6356?-8493.5:-8498)||x>=(z<-6356?-8483:-8487.5)&&x<=-8458)||
+       // Both bridges of Upper Thomson Road at Springleaf Nature Park, down to the bank at each end.
+       x>=-4335&&x<=-4293&&z>=-12796&&z<=-12758||
+       overSubway(x,z)||onChantekDeck(x,z))
       return this.world.groundAt(x,z)??this.drawn(x,z);
     const ground=this.drawn(x,z);
     // The last PIE slip spans the canal at 7.7–8.1 m. The bank drops
@@ -470,7 +516,9 @@ export class Island{
        x>=678&&x<=735&&z>=-4930&&z<=-4865||
        x>=704&&x<=725&&z>=-5154&&z<=-5057||
        x>=10061&&x<=10186&&z>=-6324&&z<=-6164||
-       x>=10254&&x<=10290&&z>=-6434&&z<=-6350)
+       x>=10254&&x<=10290&&z>=-6434&&z<=-6350||
+       // Mandai Road over the Seletar Expressway. Both ends stand on the slopes of the cutting.
+       x>=-5170&&x<=-5050&&z>=-13302&&z<=-13250)
       return this.world.groundAt(x,z,ground,4.5)??ground;
     return ground
   };
@@ -498,6 +546,51 @@ export class Island{
     if(!t||this.nearR<=0||t.nearG)return 'done';
     return t.state!==2||t.base&&t.near!==2?'waiting':'failed'
   }
+  /** What there is to stand on at a point. `has` also says yes to a tile that
+      was given up on, and to one that is not on the map. */
+  piece(x:number,z:number,what:'base'|'near'='near'):Piece{
+    const k=Math.floor(x/TILE)+'_'+Math.floor(z/TILE),t=this.tiles.get(k);
+    if(!this.have.has(k))return 'none';
+    if(!t||t.state!==2)return 'waiting';
+    if(!t.base)return 'failed';
+    if(what==='base'||this.nearR<=0||t.nearG)return 'ready';
+    return t.near===2?'failed':'waiting'
+  }
+  private *around(x:number,z:number,reach:number){
+    const west=Math.floor((x-reach)/TILE),east=Math.floor((x+reach)/TILE);
+    const north=Math.floor((z-reach)/TILE),south=Math.floor((z+reach)/TILE);
+    for(let j=north;j<=south;j++)for(let i=west;i<=east;i++)yield [i,j];
+    for(const b of extensions){
+      if(b.i>=west&&b.i<=east&&b.j>=north&&b.j<=south)continue;
+      if(x+reach>=b.x0&&x-reach<=b.x1&&z+reach>=b.z0&&z-reach<=b.z1)yield [b.i,b.j]
+    }
+  }
+  /** Giving up on a landmark is fine for a distant view, unsafe for a new arrival. */
+  surroundings(x:number,z:number,reach:number):Exclude<Piece,'none'>{
+    for(const [i,j] of this.around(x,z,reach)){
+      const state=this.piece((i+.5)*TILE,(j+.5)*TILE);
+      if(state==='failed'||state==='waiting')return state
+    }
+    // With no reach the point is inside the place, whether or not a trip has begun.
+    for(const l of this.live)if(!l.built&&this.boxDist(l.mod,x,z)<=reach&&(!reach||this.atDestination(l.mod)))
+      return (l.fails??0)>=3?'failed':'waiting';
+    return 'ready'
+  }
+  /** Only the hand-built place at the pin, and only if it is in streaming range. */
+  awaitingView(x:number,z:number){
+    return this.live.some(l=>!l.built&&(l.fails??0)<3&&this.boxDist(l.mod,x,z)===0&&this.atDestination(l.mod))
+  }
+  /** Give whatever failed here a fresh start. Otherwise a street that was
+      given up on stays missing for as long as its tile is kept. */
+  revive(x:number,z:number,reach:number){
+    for(const [i,j] of this.around(x,z,reach)){
+      const t=this.tiles.get(i+'_'+j);
+      if(t?.state!==2)continue;
+      if(!t.base){t.state=0;t.seen=0}
+      else if(t.near===2&&!t.nearG){t.near=0;t.nearFailures=0}
+    }
+    for(const l of this.live)if(!l.built&&!l.building&&l.fails&&this.boxDist(l.mod,x,z)<=reach){l.fails=0;l.after=0}
+  }
   fromLatLon(lat:number,lon:number):Pt{return[(lon-103.856)*111291.6,-(lat-1.285)*110574.6]}
   toLatLon(x:number,z:number):Pt{return[1.285-z/110574.6,103.856+x/111291.6]}
   /** Nothing left to fetch, build or plant for this view. */
@@ -505,7 +598,7 @@ export class Island{
   private pending=1;/** True once the first list of tiles is made. High over the sea it is empty, and that is all there is. */private sought=false;
   // ---- streaming ----
   /** Above this many metres the whole island is one distant picture: full tiles would cost 14 ms a frame and show nothing more. */ ceiling=12000;private above=false;
-  private want(x:number,z:number,y:number,arriving=false){this.above=y>this.ceiling*(this.above?.92:1);const R=this.above?-700:this.radius+LEVEL.rise*Math.min(1,y/50)+Math.min(LEVEL.climb,y*1.2),n=Math.ceil(R/TILE),ci=Math.floor(x/TILE),cj=Math.floor(z/TILE);const D=(i:number,j:number)=>Math.hypot(Math.max(i*TILE-x,0,x-(i+1)*TILE),Math.max(j*TILE-z,0,z-(j+1)*TILE));
+  private want(x:number,z:number,y:number,arriving=false){this.above=y>this.ceiling*(this.above?.92:1);const R=this.above?-700:this.radius+LEVEL.rise*Math.min(1,y/50)+Math.min(LEVEL.climb,y*1.2),n=Math.ceil(R/TILE),ci=Math.floor(x/TILE),cj=Math.floor(z/TILE);const D=(i:number,j:number)=>streetDistance(i,j,x,z);
     for(let j=cj-n;j<=cj+n;j++)for(let i=ci-n;i<=ci+n;i++){const k=i+'_'+j;if(!this.have.has(k)||this.tiles.has(k)||D(i,j)>R)continue;this.tiles.set(k,{key:k,i,j,state:0,g:new T.Group(),quarters:[],asked:[],near:0,seen:0})}
     const onlyTowers=new Map<string,boolean>();
     if(!this.above)for(const l of this.live){
@@ -691,7 +784,7 @@ export class Island{
   /** The coarse ground steps aside for each sharp quarter that is drawn. One the forge still holds (no layers) leaves it in place. */
   private pick(t:Tile){if(!t.ground)return;const on=[0,1,2,3].map(q=>t.quarters[q]?.layers.mask?1:0);(t.ground.material as any).userData.u.hide.value.set(...on as [number,number,number,number]);t.ground.visible=on.includes(0)}
   /** A whole tile with its coarse texture, or one quarter with its detailed texture. */
-  private mesh(t:Tile,a0:number,b0:number,n:64|128,paint:ImageBitmap[]){const g=groundMesh(t.base!.H,a0,b0,n),size=n*4;const M=groundMaterial(),tex=paint.map(p=>{const x=new T.Texture(p);x.flipY=false;x.colorSpace=T.NoColorSpace;x.anisotropy=8;x.generateMipmaps=true;x.minFilter=T.LinearMipmapLinearFilter;x.needsUpdate=true;
+  private mesh(t:Tile,a0:number,b0:number,n:64|128,paint:ImageBitmap[]){const g=coverGround(groundMesh(t.base!.H,a0,b0,n),t.base!.lid,a0,b0,n),size=n*4;const M=groundMaterial(),tex=paint.map(p=>{const x=new T.Texture(p);x.flipY=false;x.colorSpace=T.NoColorSpace;x.anisotropy=8;x.generateMipmaps=true;x.minFilter=T.LinearMipmapLinearFilter;x.needsUpdate=true;
       if(LEVEL.rest>0)this.pendingPaint.add(x);
       x.onUpdate=()=>{this.pendingPaint.delete(x);p.close();x.onUpdate=null as any};
       return x
@@ -710,20 +803,24 @@ export class Island{
     });
     if(b.any&&b.paint){t.ground=this.mesh(t,0,0,128,b.paint);t.g.add(t.ground)}b.paint=null;t.block={a:b.a,s:b.s,lights:b.lights};this.windows.blocksChanged();
     /* Asked for every tree, so only of the places that reach this tile; bushes stand up to 4 m from their tree. */const here=this.mods.filter(({bounds:q})=>q.x1>ox-8&&q.x0<ox+TILE+8&&q.z1>oz-8&&q.z0<oz+TILE+8);
-    this.flora.add(t.key,ox,oz,b.trees,(x,z)=>this.height(x,z),(x,z)=>here.every(m=>{const q=m.bounds;return x<q.x0||x>q.x1||z<q.z0||z>q.z1||(m.wild?.(x,z,'park')??true)}),(x,z)=>Math.min(this.shore(x,z),this.grid(x,z,'P')));b.trees=new Float32Array(0);this.root.add(t.g);this.loaded++;
+    this.flora.add(t.key,ox,oz,b.trees,t.key===ecoLinkTile?(x,z)=>ecoLinkFloor(x-ox,z-oz,this.height(x,z)):(x,z)=>this.height(x,z),(x,z)=>here.every(m=>{const q=m.bounds;return x<q.x0||x>q.x1||z<q.z0||z>q.z1||(m.wild?.(x,z,'park')??true)}),(x,z)=>Math.min(this.shore(x,z),this.grid(x,z,'P')),b.slabs);b.trees=new Float32Array(0);this.root.add(t.g);this.loaded++;
     /* The far view stands here until the ground can be drawn, then both change in one picture: no hole, and no block inside its own near house. */t.g.visible=false;const up=()=>{if(this.tiles.get(t.key)!==t)return;t.g.visible=true;this.far?.mask(t.i,t.j,true)};if(t.ground)this.env.forge.enter(t.ground,up);else up()}
   private showNear(t:Tile,r:{meshes:Packed[];walls:any[];street:StreetOut;drive:Drive;soil:Soil;spills:Float32Array}){if(this.tiles.get(t.key)!==t)return;/* A tile that left the list is out of reach. */const d=this.order.find(q=>q[1]===t)?.[0]??1/0;if(d>this.nearR+LEVEL.nearKeep){t.near=0;return}t.near=2;this.windows.near(t.key,r.spills,t.i*TILE,t.j*TILE);this.flora.ground(t.key,r.soil);const ox=t.i*TILE,oz=t.j*TILE,g=t.nearG=new T.Group();for(const m of r.meshes){const o=over(unpack(m,material(m.mat),ox,oz),m.mat);if(m.mat==='fine'||m.mat==='rod')(t.fine??=[]).push(o);else if(m.mat==='facade-small'){o.userData.at=[ox+m.c[0],m.c[1],oz+m.c[2],m.r];(t.small??=[]).push(o)}else if(/^(net|court|timber)$/.test(m.mat))(t.slight??=[]).push(o);g.add(o)}this.detail(t,d);t.g.add(g);for(const o of t.g.children)if(o.userData.swap)o.visible=false;this.traffic.add(t.key,r.drive,ox,oz);this.traffic.signals(t.key,r.street.signals,ox,oz);this.windows.glints.heads(t.key,r.street.heads,ox,oz);this.shrubs.add(t.key,r.street.shrubs,ox,oz);const names=nameplates(r.street.plates,ox,oz);if(names)g.add(names);const signs=signFaces(r.street.faces,ox,oz);if(signs)g.add(signs);
-    const W=this.world,mv=(p:Pt):Pt=>[p[0]+ox,p[1]+oz];W.owner='t'+t.key;for(const n of[...t.base!.walls,...r.walls]){const[f,...a]=n;if(f==='addPost')W.addPost(a[0]+ox,a[1]+oz,a[2],a[3],a[4]);else if(f==='addWall')W.addWall(mv(a[0]),mv(a[1]),a[2],a[3],a[4]);else if(f==='addPoly')W.addPoly(a[0].map(mv),a[1],a[2],a[3]);else if(f==='addRail')W.addRail(a[0].map(mv),a[1],a[2]);else if(f==='addSurface')W.addSurface(a[0].map(mv),a[1],a[2]?.map((h:Pt[])=>h.map(mv)),a[3]);else if(f==='addStrip')W.addStrip(a[0].map(mv),a[1],a[2],a[3],a[4])}
+    const W=this.world,mv=(p:Pt):Pt=>[p[0]+ox,p[1]+oz];W.owner='t'+t.key;
+    if(t.base!.lid)walkDeck(W,t.base!.lid,ox,oz);
+    for(const n of[...t.base!.walls,...r.walls]){const[f,...a]=n;if(f==='addPost')W.addPost(a[0]+ox,a[1]+oz,a[2],a[3],a[4]);else if(f==='addWall')W.addWall(mv(a[0]),mv(a[1]),a[2],a[3],a[4]);else if(f==='addPoly')W.addPoly(a[0].map(mv),a[1],a[2],a[3]);else if(f==='addRail')W.addRail(a[0].map(mv),a[1],a[2]);else if(f==='addSurface')W.addSurface(a[0].map(mv),a[1],a[2]?.map((h:Pt[])=>h.map(mv)),a[3]);else if(f==='addStrip')W.addStrip(a[0].map(mv),a[1],a[2],a[3],a[4])}
     for(const w of this.flora.inTile(t.key))W.addPost(w.x,w.z,KINDS[w.k].post*w.sx,w.y-1,w.y+5);
     for(let n=0,h=r.soil.hedge;n<h.length;n+=4){const x=ox+h[n],z=oz+h[n+1],y=this.height(x,z);W.addPost(x,z,.42,y-1,y+h[n+3])}W.owner='base'}
   private unNear(t:Tile){if(t.near!==2)return;t.near=0;t.nearFailures=0;this.windows.near(t.key,null);this.flora.ground(t.key,null);for(const o of t.g.children)if(o.userData.swap)o.visible=true;this.traffic.remove(t.key);this.traffic.signals(t.key,null);this.windows.glints.heads(t.key,null);this.shrubs.remove(t.key);t.nearG?.traverse(o=>{(o as T.Mesh).geometry?.dispose();if(o.name==='street-names'){const m=(o as T.Mesh).material as T.MeshStandardMaterial;m.map?.dispose();m.dispose()}});t.nearG?.removeFromParent();t.nearG=t.fine=t.slight=t.small=undefined;this.world.dropOwner('t'+t.key)}
   private high=false;private hidden(m:AreaModule,d:number){return!!m.flat&&!this.high&&d>150}
   /** Ask for the landing site without moving the visible camera or running
-      the simulation twice. The next real frame after arrival refreshes detail. */
-  approach(at:T.Vector3,first:boolean){
+      the simulation twice. The next real frame after arrival refreshes detail.
+      `eye` is where the player is now: a trip can start before the first frame
+      after another, and must not let go of the ground just landed on. */
+  approach(at:T.Vector3,first:boolean,eye:T.Vector3){
     const {x,y,z}=at,up=Math.max(0,y-this.height(x,z));
     if(first){
-      this.wait=0;this.still=0;
+      this.wait=0;this.still=0;this.eye.copy(eye);
       this.trip={to:at,skyline:this.trip?.skyline??new Set(this.squares())};
       this.want(x,z,up,true);this.rouse?.(x,z,y)
     }

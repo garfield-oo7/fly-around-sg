@@ -38,7 +38,11 @@ yes = lambda v: v is not None and v != 'no'
 name_of = lambda t: t.get('name') or t.get('name:en')
 is_b = lambda t: yes(t.get('building')) and t['building'] != ''
 is_p = lambda t: yes(t.get('building:part'))
-def underground(t): return t.get('location') == 'underground' or t.get('tunnel') == 'yes' or (num(t.get('layer')) or 0) < 0 or (num(t.get('level')) or 0) < 0
+# Way 130219141, Sungei Seletar at Lentor Avenue, is open water. Its layer=-1 only puts it below the bridge.
+OPEN_SKY = {'w130219141'}
+def underground(t, aid=None):
+    return (t.get('location') == 'underground' or t.get('tunnel') == 'yes' or
+            (num(t.get('level')) or 0) < 0 or (aid not in OPEN_SKY and (num(t.get('layer')) or 0) < 0))
 
 def area_kind(t, rel):
     hw = t.get('highway')
@@ -62,6 +66,9 @@ def area_kind(t, rel):
     if t.get('tourism') in ('theme_park', 'attraction', 'zoo', 'aquarium'): return 'attraction'
     if t.get('amenity') in ('school', 'college', 'university', 'hospital', 'kindergarten'): return 'hospital' if t['amenity'] == 'hospital' else 'school'
     if t.get('landuse') and t['landuse'] != 'yes': return t['landuse']
+
+# Top and underside where the height tag contradicts the storeys and the measured height.
+MEASURED = {'w1006761185': (6.5, 5.9)}  # Animal Playground, Singapore Zoo: one storey, tagged 20 m. See src/island/mandaiSupports.ts.
 
 def heights(t, kind, fp):
     mn = num(t.get('min_height'))
@@ -205,6 +212,7 @@ def main():
         v = t['building:part'] if part else t['building']
         kind = v if v != 'yes' else ('hotel' if t.get('tourism') == 'hotel' else 'office' if t.get('office') else 'retail' if t.get('shop') else 'temple' if t.get('amenity') == 'place_of_worship' else 'roof' if t.get('amenity') == 'shelter' else 'toilets' if t.get('amenity') == 'toilets' else 'yes')
         hs = heights(t, kind, p.area)
+        if bid in MEASURED: hs['h'], hs['m'] = MEASURED[bid]
         if kind == 'roof' and not hs['m']: hs['m'] = max(hs['h'] - max(hs['rh'] or 0, .6), 0)
         keep = {k: t[k] for k in ('amenity', 'religion', 'tourism', 'shop', 'office', 'building:use', 'residential', 'parking', 'addr:housenumber', 'addr:street', 'addr:postcode', 'operator', 'healthcare', 'historic', 'aeroway', 'railway', 'industrial', 'start_date', 'building:material', 'roof:shape', 'house', 'leisure', 'public_transport', 'craft', 'man_made') if k in t}
         b = dict(id=bid, k=kind, g=p, c=t.get('building:colour') or t.get('building:color'), n=name_of(t), part=part, pr=pparent.get(shape) if part else None, tags=keep,
@@ -265,7 +273,7 @@ def main():
         for i, p in enumerate(ps):
             p = p.simplify(.1)
             if p.is_empty or p.area < 1 or p.geom_type != 'Polygon' or not border.intersects(p): continue
-            A.append(dict(id=f'{aid}-{i}' if len(ps) > 1 else aid, k=kind, g=p, n=name_of(t), sport=t.get('sport'), sf=t.get('surface'), salt=t.get('salt'), under=underground(t)))
+            A.append(dict(id=f'{aid}-{i}' if len(ps) > 1 else aid, k=kind, g=p, n=name_of(t), sport=t.get('sport'), sf=t.get('surface'), salt=t.get('salt'), under=underground(t, aid)))
     for wid, w in ways.items():
         t, _, pts = w; hw = t.get('highway'); cl = closed(w); st = is_b(t) or is_p(t)
         if t.get('natural') == 'tree_row': T.append(LineString(pts))

@@ -47,6 +47,12 @@ The server listens on localhost. To try a phone on your own trusted Wi-Fi, run `
 
 On a phone, pushing the joystick up moves forward. **Stay level** keeps your altitude while you look around. **Follow gaze** lets you climb or descend by looking up or down. Tap the minimap for nearby streets and the island map.
 
+## Nature walks
+
+Search for a park or trail by name to start at its trailhead, facing along the path. The game offers 322 walks, from the Rail Corridor and the MacRitchie boardwalks to Chek Jawa on Pulau Ubin, and leaves out routes that are closed or have unclear access. An automated test walked each one from end to end on a laptop and an emulated phone.
+
+Most path heights are estimates, and closures change. Check park notices before a real visit.
+
 ## How the game works
 
 The island is divided into 3,621 tiles, each 512 metres across. Nearby streets load in detail. The distant skyline uses simpler geometry, and a worker builds the next set of tiles as you move. Phone and laptop layouts share the same world. A phone can load the terrain beneath a distant landmark without building every street around it first.
@@ -54,6 +60,7 @@ The island is divided into 3,621 tiles, each 512 metres across. Nearby streets l
 | To change | Start here |
 | --- | --- |
 | Movement, collision and camera | [src/core](src/core) |
+| Search, places and walks | [src/core/destinations](src/core/destinations) |
 | Streaming, terrain and roads | [src/island](src/island) |
 | Buildings, street furniture and signs | [src/kit](src/kit) |
 | Hand-built districts and individual landmarks | [src/areas](src/areas), [src/landmarks](src/landmarks) |

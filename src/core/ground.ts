@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {coastChamfer,isFullRect} from './coast';
-import type {RegionData,TerrainData,Pt,GroundKind,Zone} from './types';
-import {PolyIndex,area,box,clamp,lerp,smooth,inPoly} from './geo';
+import type {RegionData,Road,TerrainData,Pt,GroundKind,Zone} from './types';
+import {PolyIndex,area,box,clamp,lerp,smooth,inPoly,segDist} from './geo';
 import {uniforms} from './env';
 import {surfUniforms,SURF_GLSL} from './surf';
 import type {World} from './world';
@@ -36,6 +36,9 @@ export function bankSpan(a:Pt,b:Pt,size:number):[Pt,Pt]|null{
 export const sheet2d=(w:number,h:number,read=false)=>{const c:any=typeof document==='undefined'?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h});return c.getContext('2d',{willReadFrequently:read}) as CanvasRenderingContext2D};
 // Two textures, three channels each. No paint at all means 'paving'.
 const INK:Record<GroundKind,[string,string]>={asphalt:['#f00','#000'],granite:['#0f0','#000'],grass:['#00f','#000'],soil:['#00f','#000'],sand:['#000','#f00'],timber:['#000','#0f0'],concrete:['#000','#00f'],path:['#000','#00f'],paving:['#000','#000'],open:['#000','#ff0'],none:['#000','#000']};
+/** A worn dirt trail: grass, with a mark of .4 on the second sheet. Never plain
+ * 'soil', which also covers farms, building sites and mangrove. Stays under the 110 that kit/soil.ts tests for. */
+const TREAD:[string,string]=['#00f','#006'];
 export const ROAD_WIDTH:Record<string,number>={footway:2.4,path:1.8,cycleway:2.6,steps:2.6,pedestrian:6,corridor:0,service:4,track:3};
 const ZONE:Record<string,GroundKind>={grass:'grass',park:'grass',garden:'grass',wood:'grass',forest:'grass',scrub:'grass',grassland:'grass',meadow:'grass',golf_course:'grass',heath:'grass',wetland:'grass',cemetery:'grass',recreation_ground:'grass',village_green:'grass',nature_reserve:'grass',
   beach:'sand',sand:'sand',shingle:'sand',parking:'asphalt',plaza:'granite',pedestrian:'granite',pitch:'concrete',playground:'concrete',pier:'timber',construction:'soil',bare_rock:'concrete',track:'asphalt',runway:'asphalt',taxiway:'asphalt',apron:'concrete',helipad:'concrete',mangrove:'soil',reef:'none',scrubland:'grass',farmland:'soil',landfill:'soil',quarry:'soil',brownfield:'soil',greenfield:'grass',platform:'concrete',stadium:'concrete',railway:'concrete',breakwater:'concrete',groyne:'concrete',dock:'concrete',flowerbed:'grass',dog_park:'grass',military:'grass',aerodrome:'grass',golf:'grass',fitness_station:'concrete',sports_centre:'open',school:'open',industrial:'open',commercial:'open',retail:'open',hospital:'open',garages:'concrete'};
@@ -57,6 +60,8 @@ export function landHeight(t:TerrainData,x:number,z:number){
   const low=t.low&&(t.low[k]|t.low[k+1]|t.low[k+t.nx]|t.low[k+t.nx+1]);
   return w>.001?Math.max(low?.5:1.6,s/w):1.8
 }
+/** Metres over which the land behind a beach climbs from the sand to the survey. */
+const BACK=12;
 export class Ground{
   group=new T.Group();
   // Uniform tiles need only one value. Materialize a grid if the caller
@@ -70,9 +75,10 @@ export class Ground{
   set coast(grid:Float32Array){this.coastGrid=grid}
   private cw=0;private ch=0;private cr=1;private invCr=1;private coastFill=0;
   private bx0=0;private bz0=0;private cw1=0;private ch1=0;
-  private beach?:Float32Array;/** Sea floor within 22 m of a beach, 0 to 255. */private shelf?:Uint8Array;
+  private beach?:Float32Array;/** Sea floor within 22 m of a beach, 0 to 255. */private shelf?:Uint8Array;/** How far behind the sand, 0 on it to 255 at BACK metres. */private back?:Uint8Array;/** Bridges and jetties that land on a beach. */private landings:[Pt,Pt][]=[];
   private tiles=new Map<string,{far:T.Mesh;near?:T.Mesh}>();private queue:string[]=[];
   main:Zone[]=[];ponds:Zone[]=[];/** Grass verges along every road: set for Jurong Island's tiles. */ verges=false;/** Paints surveyed asphalt over the sheets, in place of centrelines. */ asphalt?:(gs:CanvasRenderingContext2D[],x0:number,z0:number,size:number)=>void;
+  /** Where a way passes below decks. The road shapes in the map show the road on top there, so they stay off this ground. With `all`, so do `asphalt` and the pavement along a road. No two may overlap. */ under:{poly:Pt[];all?:boolean}[]=[];
   constructor(public d:RegionData,private t:TerrainData,private paint:Paint[],private aniso=8,private base:GroundKind='paving'){
     const bs:Zone[]=[];
     for(let i=0;i<d.areas.length;i++){
@@ -101,9 +107,12 @@ export class Ground{
     // Where the edge is a beach rather than a quay.
     // Most tiles have no sand. A seam may still add it in TileGround.
     if(!bs.length)return;
-    this.beach=new Float32Array(w*h);this.shelf=new Uint8Array(w*h);
+    this.beach=new Float32Array(w*h);this.shelf=new Uint8Array(w*h);this.back=new Uint8Array(w*h);
     g??=sheet2d(w,h,true);g.setTransform(1,0,0,1,0,0);g.fillStyle='#000';g.fillRect(0,0,w,h);g.setTransform(1/r,0,0,1/r,-b.x0/r,-b.z0/r);g.lineJoin='round';for(const[c,lw]of[['#00f',44],['#fff',24]] as [string,number][]){g.fillStyle=g.strokeStyle=c;g.lineWidth=lw;for(const a of bs){this.path(g,[a.poly]);g.fill();g.stroke()}}
-    const q=g.getImageData(0,0,w,h).data;for(let i=0;i<w*h;i++){this.beach[i]=q[i*4]/255;this.shelf[i]=q[i*4+2]}}
+    // Green counts down to the sand, a metre a ring.
+    for(let m=BACK-1;m>=0;m--){g.fillStyle=g.strokeStyle='#ff'+Math.round(255*m/BACK).toString(16).padStart(2,'0')+'ff';g.lineWidth=2*m;for(const a of bs){this.path(g,[a.poly]);g.fill();if(m)g.stroke()}}
+    const q=g.getImageData(0,0,w,h).data;for(let i=0;i<w*h;i++){this.beach[i]=q[i*4]/255;this.back[i]=q[i*4+1];this.shelf[i]=q[i*4+2]}
+    for(const r of this.d.roads)if(r.bridge)for(let i=1;i<r.pts.length;i++){const p=r.pts[i-1],q=r.pts[i];if(this.samp(this.beach,...p,0)>0||this.samp(this.beach,...q,0)>0)this.landings.push([p,q])}}
   private samp(A:Float32Array|Uint8Array,x:number,z:number,out:number){const u=(x-this.bx0)*this.invCr-.5,v=(z-this.bz0)*this.invCr-.5;if(u<0||v<0||u>=this.cw1||v>=this.ch1)return out;const i=u|0,j=v|0,f=u-i,g=v-j,cw=this.cw,k=j*cw+i,a=A[k]+(A[k+1]-A[k])*f,b=A[k+cw]+(A[k+cw+1]-A[k+cw])*f;return a+(b-a)*g}
   shore(x:number,z:number){
     if(this.coastGrid)return this.samp(this.coastGrid,x,z,-500);
@@ -112,8 +121,15 @@ export class Ground{
     return Number.isNaN(u+v)?NaN:this.coastFill
   }
   isBeach(x:number,z:number){return this.beach?this.samp(this.beach,x,z,0):0}
+  /** 0 on a beach and at the water, 1 where the land behind stands as surveyed. Without the climb the cut ended in a cliff, right where the paths run. */
+  private behind(x:number,z:number,shore:number){
+    let k=this.back?this.samp(this.back,x,z,0)/255*smooth(3,BACK,shore):0;
+    // A deck was levelled to the cut, so the ground stays low where it lands.
+    if(k>0)for(const [p,q] of this.landings)k=Math.min(k,smooth(4,14,segDist(x,z,p,q)));
+    return k
+  }
   /** Terrain height everywhere, continuing under water at quays (the shader cuts it away there). */
-  height(x:number,z:number){let y=landHeight(this.t,x,z);const bh=this.isBeach(x,z);if(bh>.01){const d=this.shore(x,z);y=lerp(y,Math.min(y,clamp(d*.06,-5,.9)+clamp((d-15)*.04,0,1.4)),smooth(0,.8,bh))}
+  height(x:number,z:number){let y=landHeight(this.t,x,z);const bh=this.isBeach(x,z);if(bh>.01){const d=this.shore(x,z);y=lerp(y,Math.min(y,clamp(d*.06,-5,.9)+clamp((d-15)*.04,0,1.4)),smooth(0,.8,bh)*(1-this.behind(x,z,d)))}
     // Past the beach's own band the floor would jump back to quay height, and the 8 m mesh would draw that as dry sand in the sea.
     if(this.shelf&&this.samp(this.shelf,x,z,0)>127){const d=this.shore(x,z);if(d<-5)y=Math.min(y,lerp(y,-1.2,smooth(-5,-9,d)))}return y}
   /** What feet stand on. Null over water. Beaches let you paddle. */
@@ -147,11 +163,18 @@ export class Ground{
     if(this.paths){const bs=this.d.buildings.filter(b=>b.minH<4&&b.h>4&&near(box(b.poly),4));ink(g=>{g.lineWidth=4.4;for(const b of bs){this.path(g,[b.poly]);g.stroke();g.fill()}},INK.paving);/* Under big open roofs (bus interchanges, depots, sheds) the floor is concrete. */ink(g=>{for(const b of bs)if(/roof|carport|shed|train_station|industrial|warehouse/.test(b.kind)&&Math.abs(area(b.poly))>500){this.path(g,[b.poly]);g.fill()}},INK.concrete);const fs=(this.pathStrokes??this.paths).filter(p=>near(box(p),3));ink(g=>{g.lineWidth=1.9;for(const p of fs){this.path2(g,p);g.stroke()}},INK.concrete)}
     /* Jurong Island's roads run between grass verges some 8 m wide, with the plot fences behind them. TYPICAL: the map does not draw verges. */
     if(this.verges)for(const r of roads){if(!foot(r.cls))ink(g=>{g.lineWidth=w(r)+(r.cls==='service'?12:22);g.lineCap='butt';this.path2(g,r.pts);g.stroke()},INK.grass)}
-    for(const r of roads)if(!foot(r.cls)&&r.cls!=='service'&&!this.paths)ink(g=>{g.lineWidth=w(r)+6;g.lineCap='round';this.path2(g,r.pts);g.stroke()},INK.paving);
+    const outside=(u:Ground['under'],draw:()=>void)=>{
+      if(!u.length)return draw();
+      const p=u.map(q=>q.poly).filter(q=>near(box(q)));if(!p.length)return draw();
+      const a=x0-1,b=z0-1,c=x0+TILE+1,d=z0+TILE+1;for(const g of gs){g.save();this.path(g,[[[a,b],[c,b],[c,d],[a,d]],...p]);g.clip('evenodd')}
+      draw();for(const g of gs)g.restore()
+    },below=this.under.length?this.under.filter(q=>q.all):this.under;
+    outside(below,()=>{for(const r of roads)if(!foot(r.cls)&&r.cls!=='service'&&!this.paths)ink(g=>{g.lineWidth=w(r)+6;g.lineCap='round';this.path2(g,r.pts);g.stroke()},INK.paving)});
     /* Park connectors are dark asphalt between two pale concrete edgings. */const tarred=(r:any)=>/asphalt/.test(r.surface??'')||r.cls==='cycleway'&&!r.surface;for(const r of roads)if(foot(r.cls)&&tarred(r))ink(g=>{g.lineWidth=w(r)+.7;g.lineCap='round';this.path2(g,r.pts);g.stroke()},INK.concrete);
-    for(const r of roads)if(foot(r.cls))ink(g=>{g.lineWidth=w(r);g.lineCap='round';this.path2(g,r.pts);g.stroke()},INK[r.surface==='wood'?'timber':tarred(r)?'asphalt':r.cls==='cycleway'&&!/ground|dirt|earth|gravel|unpaved/.test(r.surface??'')?'concrete':/concrete/.test(r.surface??'')?'concrete':/ground|dirt|earth|gravel|unpaved/.test(r.surface??'')?'soil':r.cls==='pedestrian'?'granite':'paving']);
+    const trod=(r:Road)=>/^(ground|dirt|earth|gravel|fine_gravel|unpaved)$/.test(r.surface??'');
+    for(const r of roads)if(foot(r.cls))ink(g=>{g.lineWidth=w(r);g.lineCap='round';this.path2(g,r.pts);g.stroke()},trod(r)?TREAD:INK[r.surface==='wood'?'timber':tarred(r)?'asphalt':r.cls==='cycleway'||/concrete/.test(r.surface??'')?'concrete':r.cls==='pedestrian'?'granite':'paving']);
     // The true asphalt from the kerb survey where there is one. Elsewhere, the centreline at its usual width.
-    const real=this.d.asphalt?.length?this.d.asphalt:null;if(real)for(const q of real)poly(q,INK.asphalt);this.asphalt?.(gs,x0,z0,TILE);
+    const real=this.d.asphalt?.length?this.d.asphalt:null;if(real)outside(this.under,()=>{for(const q of real)poly(q,INK.asphalt)});outside(below,()=>this.asphalt?.(gs,x0,z0,TILE));
     for(const r of roads)if(!foot(r.cls)&&(!real&&!this.asphalt||r.cls==='service'))ink(g=>{g.lineWidth=w(r);g.lineCap='round';this.path2(g,r.pts);g.stroke()},INK.asphalt);
     for(const p of this.paint)poly(p,INK[p.kind]);
     /* A lake or pond above the sea is white on both sheets: the shader then lets lawn run to the water. Beside other water the blend leaves a pale lip, which quays and canals have. */for(const a of[...this.main,...this.ponds])poly(a,[WHITE,lakeside(a)?WHITE:'#000']);
@@ -165,7 +188,7 @@ export class Ground{
     want.sort((a,c)=>a[0]-c[0]);for(const[,k]of want.slice(0,budget)){const t=this.tiles.get(k)!,[i,j]=k.split(',').map(Number);t.near=this.make(i,j,true);this.group.add(t.near);t.far.visible=false}return want.length}
   /** Quay walls and their coping stones, everywhere the land meets water and there is no beach. */
   /** Bare bank between water at `y` and the ground above it, for one stretch of shore. `u`,`v` point inland. Low banks are earth, high ones the rock of an old quarry. */
-  bank(b:Batcher,p:Pt,q:Pt,u:number,v:number,y:number,grade?:(x:number,z:number)=>number){const w=Math.max(.05,(grade?.(...p)??this.height(...p))-y),e=Math.max(.05,(grade?.(...q)??this.height(...q))-y),L=Math.hypot(q[0]-p[0],q[1]-p[1]);
+  bank(b:Batcher,p:Pt,q:Pt,u:number,v:number,y:number,grade?:(x:number,z:number)=>number,/** Metres it laps under the ground behind it. */lap=.7){const w=Math.max(.05,(grade?.(...p)??this.height(...p))-y),e=Math.max(.05,(grade?.(...q)??this.height(...q))-y),L=Math.hypot(q[0]-p[0],q[1]-p[1]);
     // Blend steep rock into the earthen slope continuously. Switching
     // profiles at the first high segment would leave a gap at the joint.
     if(L>.4&&Math.max(w,e)>.7&&(grade||Math.max(w,e)<=6)){
@@ -178,8 +201,8 @@ export class Ground{
         const o=lerp(Math.min(3.4,.5+h*.8),1.45,rock);
         T0.forEach((t,k)=>{
           const j=(m:number)=>grade&&(i===0||i===n)?0:Math.abs(Math.sin(X*7.13+Z*3.77+k*2.3+m)*43758.55)%1-.5;
-          const d=t<0?-.7:o*t+(k>1&&k<5?j(1)*.5:0);
-          const Y=t<0?(grade?grade(X+.7*u,Z+.7*v)-y-.02:h+.02):h*(1-Math.pow(t,1.2))-.7*t+(k>1&&k<5?j(2)*.22*Math.min(1,h):0);
+          const d=t<0?-lap:o*t+(k>1&&k<5?j(1)*.5:0);
+          const Y=t<0?(grade?grade(X+lap*u,Z+lap*v)-y-.02:h+.02):h*(1-Math.pow(t,1.2))-.7*t+(k>1&&k<5?j(2)*.22*Math.min(1,h):0);
           const g=.9+.3*(j(3)+.5);
           pos.push(X-u*d,y+Y,Z-v*d);
           col.push(lerp(C[k].r,stone.r,rock)*g,lerp(C[k].g,stone.g,rock)*g,lerp(C[k].b,stone.b,rock)*g)
@@ -223,7 +246,7 @@ export class Ground{
     const back=ex*Z-ez*X>0;for(let i=0;i<m;i++)for(let k=0;k<5;k++){const A=i*6+k,B=A+1,D=A+6,E=D+1;back?I.push(A,B,D,B,E,D):I.push(A,D,B,B,D,E)}
     const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('color',new T.Float32BufferAttribute(K,3));g.setIndex(I);g.setAttribute('normal',new T.Float32BufferAttribute(N,3));b.add(g,'turf',0xffffff,{},{cast:false})}
   /** `wild` shores have earth banks and no walls. `deck` gives the height of a boardwalk at a point, if it lies between two others: there the wall and its coping stay under the boards, and no ladder stands. */
-  quays(b:Batcher,size:number,grade:(x:number,z:number)=>number,wild:(x:number,z:number)=>boolean=()=>false,origin:Pt=[0,0],deck?:(x:number,z:number,lo:number,hi:number)=>number|undefined){const coast=this.d.land.flatMap(l=>[l.poly,...l.holes??[]]),dry=(x:number,z:number)=>this.d.land.some(l=>inPoly(x,z,l.poly)&&!l.holes?.some(h=>inPoly(x,z,h)));const rings:Pt[][]=[...coast,...this.main.flatMap(m=>/* `ponds` gives a reservoir its bank: no quay runs round one. */lakeside(m)?[]:[m.poly,...m.holes??[]])],B=this.d.bounds;
+  quays(b:Batcher,size:number,grade:(x:number,z:number)=>number,wild:(x:number,z:number)=>boolean|number=()=>false,origin:Pt=[0,0],deck?:(x:number,z:number,lo:number,hi:number)=>number|undefined){const coast=this.d.land.flatMap(l=>[l.poly,...l.holes??[]]),dry=(x:number,z:number)=>this.d.land.some(l=>inPoly(x,z,l.poly)&&!l.holes?.some(h=>inPoly(x,z,h)));const rings:Pt[][]=[...coast,...this.main.flatMap(m=>/* `ponds` gives a reservoir its bank: no quay runs round one. */lakeside(m)?[]:[m.poly,...m.holes??[]])],B=this.d.bounds;
     const inside=(p:Pt)=>p[0]>B.x0+2&&p[0]<B.x1-2&&p[1]>B.z0+2&&p[1]<B.z1-2;
     // Both Bayfront banks have the same quay in the coast and reservoir
     // rings, with opposite winding and different cuts at the tile edge.
@@ -240,7 +263,7 @@ export class Ground{
       }
       /* A river's outline that runs through open water is no shore. */if(ri>=coast.length){const x=(a[0]+c[0])/2,z=(a[1]+c[1])/2,u=(c[0]-a[0])/l*2,v=(c[1]-a[1])/l*2;if(!dry(x-v,z+u)&&!dry(x+v,z-u))continue}let n=Math.ceil(l/24);if(l>8){const H=(t:number)=>grade(lerp(a[0],c[0],t),lerp(a[1],c[1],t)),A=H(0),C=H(1);if([.25,.5,.75].some(t=>Math.abs(H(t)-lerp(A,C,t))>.3))n=Math.ceil(l/8)}for(let k=0;k<n;k++){const p:Pt=[lerp(a[0],c[0],k/n),lerp(a[1],c[1],k/n)],q:Pt=[lerp(a[0],c[0],(k+1)/n),lerp(a[1],c[1],(k+1)/n)],mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;if(this.isBeach(mx,mz)>.4)continue;const dx=(q[0]-p[0])/l*n,dz=(q[1]-p[1])/l*n;const s=this.shore(mx-dz*2,mz+dx*2)>this.shore(mx+dz*2,mz-dx*2)?1:-1,o=.3*s;const L=l/n;let ya=grade(p[0],p[1]),yb=grade(q[0],q[1]);if(Math.abs(yb-ya)>L*.6)ya=yb=grade(mx,mz);/* the coping runs with the ground */const y=(ya+yb)/2,tilt=Math.atan2(yb-ya,L),Yt=(t:number)=>lerp(ya,yb,t);
         if(Math.abs(this.shore(mx-dz*3,mz+dx*3)-this.shore(mx+dz*3,mz-dx*3))<1.5)continue;
-        if(wild(mx-dz*8*s,mz+dx*8*s)){if(Math.max(ya,yb)<.8)this.lip(b,p,q,ya,yb,dz*s,-dx*s);else this.bank(b,p,q,-dz*s,dx*s,0,grade);continue}
+        const soft=wild(mx-dz*8*s,mz+dx*8*s);if(soft){if(Math.max(ya,yb)<.8)this.lip(b,p,q,ya,yb,dz*s,-dx*s);else this.bank(b,p,q,-dz*s,dx*s,0,grade,soft===true?.7:soft);continue}
         const h=Math.atan2(dx,-dz),wx=dz*s,wz=-dx*s,X=mx+origin[0],Z=mz+origin[1],r=(k:number)=>Math.abs(Math.sin(X*12.99+Z*78.23+k*37.7)*43758.55)%1;
         // The Singapore River is walled in granite; the bay, the canals and the port in concrete. Each run is a little lighter or darker than the next.
         const river=X>-2500&&X<-200&&Z>-1100&&Z<-95,tone=.93+.14*r(0),grey=(c:number)=>new T.Color(c).multiplyScalar(tone).getHex();const at=(t:number,out:number):Pt=>[lerp(p[0],q[0],t)+wx*out,lerp(p[1],q[1],t)+wz*out];
@@ -271,14 +294,16 @@ export function groundMaterial(){const m=new T.MeshStandardMaterial({roughness:.
       ${SURF_GLSL}
       float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
       float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+      // How much of a spot is painted as a worn trail (TREAD). Nought for every other ink and for any blend of them.
+      float trod(vec3 a,vec3 b){float w=min(a.r,min(a.g,a.b)),l=min(w,min(b.r,min(b.g,b.b)));a-=w;b-=l;float t=(dot(a,vec3(1.))+dot(b,vec3(1.))-min(b.r,b.g)-1.+l)*2.5;return t<.06?0.:min(t,1.);}
       // Joint lines that fade out before they alias.
       float joint(vec2 q,vec2 size,float w){vec2 e=abs(fract(q/size)-.5)*size;vec2 fw=fwidth(q)+1e-4;vec2 l=smoothstep(size*.5-w-fw,size*.5-w+fw*.2,e)*clamp(w*2./fw,0.,1.);return max(l.x,l.y)*(1.-smoothstep(size.y*.35,size.y*1.4,max(fw.x,fw.y)));}`)
     .replace('#include <color_fragment>',`
-      vec2 su=(wp.xz-tO.xy)*tO.z;vec3 A=texture2D(tA,su).rgb,B=texture2D(tB,su).rgb;float wat=min(A.r,min(A.g,A.b));if(wat>.5)discard;{vec2 hq=step(.5,su);float hk=hq.y<.5?(hq.x<.5?hide.x:hide.y):(hq.x<.5?hide.z:hide.w);if(hk>.5)discard;}A=max(A-wat,0.);{float lk=min(wat,min(B.r,min(B.g,B.b)));A/=max(1.-lk,.4);B=(B-lk)/max(1.-lk,.4);}
+      vec2 su=(wp.xz-tO.xy)*tO.z;vec3 A=texture2D(tA,su).rgb,B=texture2D(tB,su).rgb;float tr=trod(A,B),wood=0.,wat=min(A.r,min(A.g,A.b));if(wat>.5)discard;{vec2 hq=step(.5,su);float hk=hq.y<.5?(hq.x<.5?hide.x:hide.y):(hq.x<.5?hide.z:hide.w);if(hk>.5)discard;}A=max(A-wat,0.);{float lk=min(wat,min(B.r,min(B.g,B.b)));A/=max(1.-lk,.4);B=(B-lk)/max(1.-lk,.4);B.b=max(B.b-.4*tr,0.);}
       vec2 p=wp.xz;float dst=length(vFogW-cameraPosition);float n1=vn(p*.21),n2=vn(p*1.7),n3=vn(p*9.),n4=vn(p*110.)*.6+vn(p*47.)*.4;float nr=1.-smoothstep(8.,45.,dst);float grit=(n4-.5)*nr;
       /* Stones, mortar and sand have grain at every size, so near or far a photo of asphalt is never smooth. Two octaves of noise about two pixels wide, one fading into the next. */
       {float ax=length(dFdx(p)),ay=length(dFdy(p)),fp=pow(max(min(ax,ay),1e-5),.84)*pow(max(max(ax,ay),1e-5),.16),lo=log2(max(fp,.0028)*1.2),o0=floor(lo),fr=lo-o0,s0=exp2(-o0);gGr=(mix(vn(p*s0+3.7),vn(p*s0*.5+3.7),fr)-.5)*(1.+1.1*fr*(1.-fr))*(1.-smoothstep(30.,130.,dst));}
-      /* The paint a metre and half a metre blurred: how near a spot lies to the edge of its lawn or pavement. */float mpp=1./(tO.z*float(textureSize(tA,0).x));vec3 LA=textureLod(tA,su,max(0.,log2(1.1/mpp))).rgb,LB=textureLod(tB,su,max(0.,log2(.8/mpp))).rgb;{float lk=min(min(LA.r,min(LA.g,LA.b)),min(LB.r,min(LB.g,LB.b)));LA=max(LA-lk,0.)/max(1.-lk,.4);LB=(LB-lk)/max(1.-lk,.4);}/* The concrete edging of an asphalt path: cast straight, and kept clear of turf. */float edg=smoothstep(.10,.28,LA.r)*smoothstep(.06,.22,LA.b)*smoothstep(.04,.14,LB.b);float un=min(B.r,B.g);B.rg-=un;float w[8];w[0]=A.r;w[1]=A.g;w[2]=A.b;w[3]=B.r;w[4]=B.g;w[5]=B.b;w[6]=max(0.,1.-A.r-A.g-A.b-B.r-B.g-B.b-un);w[7]=un;
+      /* The paint a metre and half a metre blurred: how near a spot lies to the edge of its lawn or pavement. */float mpp=1./(tO.z*float(textureSize(tA,0).x));vec3 LA=textureLod(tA,su,max(0.,log2(1.1/mpp))).rgb,LB=textureLod(tB,su,max(0.,log2(.8/mpp))).rgb;float worn=trod(LA,LB);{float lk=min(min(LA.r,min(LA.g,LA.b)),min(LB.r,min(LB.g,LB.b)));LA=max(LA-lk,0.)/max(1.-lk,.4);LB=(LB-lk)/max(1.-lk,.4);LB.b=max(LB.b-.4*worn,0.);}/* The concrete edging of an asphalt path: cast straight, and kept clear of turf. */float edg=smoothstep(.10,.28,LA.r)*smoothstep(.06,.22,LA.b)*smoothstep(.04,.14,LB.b);float un=min(B.r,B.g);B.rg-=un;float w[8];w[0]=A.r;w[1]=A.g;w[2]=A.b;w[3]=B.r;w[4]=B.g;w[5]=B.b;w[6]=max(0.,1.-A.r-A.g-A.b-B.r-B.g-B.b-un);w[7]=un;
       // Sharpen the painted edges.
       w[2]+=(n3-.5)*.30*nr*(1.-edg)*min(w[2]*3.,1.)*min((1.-w[2])*3.,1.);float tot=0.;for(int i=0;i<8;i++){w[i]=smoothstep(.5-min(.45,fwidth(w[i])*1.+.12),.5+min(.45,fwidth(w[i])*1.+.12),w[i]);tot+=w[i];}if(tot<.01){w[6]=1.;tot=1.;}
       float gw=A.b,lawn=smoothstep(.5,.9,A.b);if(w[7]>.003){vec3 s=texture2D(uBase,(p+(vec2(n1,vn(p*.21+9.))-.5)*9.-uBaseB.xy)*uBaseB.zw).rgb;float gr=(2.*s.g-s.r-s.b)/(s.r+s.g+s.b+.001),k=smoothstep(.115,.150,gr+(vn(p*.06+4.)-.5)*.05+(n2-.5)*.012);w[2]+=w[7]*k;gw=max(gw,un*k);float a=w[7]*(1.-k),q=step(.5,h21(floor(mat2(.92,.39,-.39,.92)*p/vec2(38.,27.))+70.));w[0]+=a*(1.-q);w[5]+=a*q;}
@@ -338,7 +363,7 @@ export function groundMaterial(){const m=new T.MeshStandardMaterial({roughness:.
       if(gw>.02){vec4 sv=texture2D(uSky,(p+(vec2(n1,n2)-.5)*6.-uSkyB.xy)*uSkyB.zw);float in2=1.-smoothstep(3300.,3850.,max(abs(p.x-uWinC.x),abs(p.y-uWinC.y))),gq=clamp(w[2]/tot,0.,1.),wd=gq*smoothstep(.27,.44,sv.a+(vn(p*.45+60.)-.5)*.10)*in2;
         /* Open turf: darker and thin close in under a crown, rank clumps a pace or two wide where the mower does not reach, straw between them. */
         float op=gq*(1.-wd)*in2;if(op>.01){float px=max(length(dFdx(p)),length(dFdy(p))),q=vn(p*.075+91.)*.6+vn(p*.29+37.)*.4,cl=smoothstep(.56,.74,vn(p*.62+14.)*.6+vn(p*1.7+45.)*.4)*(1.-smoothstep(.5,1.6,px));c=mix(c,c*vec3(1.42,1.26,1.10),op*smoothstep(.50,.66,q)*.75);c*=1.-.42*op*cl*smoothstep(.62,.42,q);c*=1.-.38*op*smoothstep(.10,.27,sv.a);}
-        if(wd>.01){float px=max(length(dFdx(p)),length(dFdy(p))),lt=smoothstep(.30,.74,vn(p*.33+15.)*.5+vn(p*1.1+4.)*.5),nf=1.-smoothstep(.018,.05,px),so=smoothstep(.56,.76,vn(p*.41+83.)*.65+vn(p*1.6+6.)*.35);
+        if(wd>.01){wood=wd;float px=max(length(dFdx(p)),length(dFdy(p))),lt=smoothstep(.30,.74,vn(p*.33+15.)*.5+vn(p*1.1+4.)*.5),nf=1.-smoothstep(.018,.05,px),so=smoothstep(.56,.76,vn(p*.41+83.)*.65+vn(p*1.6+6.)*.35);
           vec3 mn=mix(vec3(.128,.088,.057),vec3(.098,.073,.049),lt),fl=mn;vec2 tl=vec2(0.);
           if(nf>0.){vec3 k=vec3(.040,.029,.020)*(.7+.7*n3);k=mix(k,vec3(.105,.078,.052)*(.75+.5*n3),so*.8);float up=0.;for(int i=0;i<4;i++){float f=float(i),an=f*1.13+.4;vec2 g=mat2(cos(an),sin(an),-sin(an),cos(an))*p*(10.5-1.5*f)+f*17.3,id=floor(g);float h=h21(id+f*31.),h2=h21(id+f*31.+9.);if(h2>.90-.62*so)continue;float t=h*6.283;vec2 q=fract(g)-.5-(vec2(h21(id+3.),h21(id+7.))-.5)*.24;q=mat2(cos(t),sin(t),-sin(t),cos(t))*q;q.y+=q.x*q.x*(h2-.45)*1.1;
               float wd2=(.13+.08*fract(h*7.))*max(0.,1.-q.x*q.x*7.4),e=abs(q.y)/max(wd2,.001),m=(1.-smoothstep(.80,1.10,e))*step(abs(q.x),.36);k*=1.-.45*(1.-smoothstep(1.,1.9,e))*step(abs(q.x),.38)*(1.-m);/* The leaf's shadow on those below. */
@@ -347,6 +372,13 @@ export function groundMaterial(){const m=new T.MeshStandardMaterial({roughness:.
             fl=mix(mn,k*1.12,nf);}
           fl=mix(fl,vec3(.050,.078,.026)*(.7+.6*n3),smoothstep(.66,.84,vn(p*.23+48.)*.7+vn(p*2.1)*.3)*.55);/* Moss and seedlings too small to draw. */fl*=mix(1.,.62,smoothstep(18.,70.,dst));
           /* From the air what shows between crowns is the next layer of leaves, not the floor. */fl=mix(fl,vec3(.066,.096,.034)*(.75+.5*lt),smoothstep(14.,80.,cameraPosition.y-wp.y));c=mix(c,fl*tot,wd*.97);gN=mix(gN,vec3(tl*nf*tot,0.),wd);}}
+      // A trail worn into lawn or fallen leaves: trodden earth, palest in the middle, ragged at the sides, with leaves left lying in places.
+      if(tr>0.&&w[2]>.02){float in_=mix(tr,worn,.6);
+        float k=smoothstep(.36,.84,in_+((vn(p*1.3+19.)-.5)*.55+(vn(p*5.1+2.)-.5)*.30)*nr),mid=smoothstep(.55,.95,in_);
+        vec3 so=mix(vec3(.128,.094,.063),vec3(.218,.166,.115),vn(p*.37+4.)*.35+vn(p*1.9+11.)*.30+mid*.35)*(.88+.24*vn(p*23.)*nr+.12*(1.-nr))*(1.+.35*grit);
+        k*=1.-mix(.85,.45,mid)*smoothstep(.54,.68,vn(p*1.7+41.)*.6+vn(p*6.3+8.)*.4)*nr;k*=mix(.88,.40,smoothstep(60.,400.,dst))*w[2]/tot;
+        /* Between the trees it darkens with distance and closes over from the air, as the forest floor does. */so*=1.-.38*wood*smoothstep(18.,70.,dst);k*=1.-wood*smoothstep(14.,80.,cameraPosition.y-wp.y);
+        c=mix(c,so*tot,k);gN*=1.-.7*k;}
       // Nothing painted flat belongs on a cliff. Old quarry walls are bare granite: benches, upright cracks, rust and lime streaks, and green wherever a ledge holds soil.
       {float up=inverseTransformDirection(normalize(vNormal),viewMatrix).y,cl=smoothstep(.76,.60,up+(vn(p*.13)-.5)*.10)*step(1.,wp.y);if(cl>.01){float al=p.x*.8+p.y*.6;float lay=vn(vec2(al*.05,wp.y*.42)),jt=vn(vec2(al*.55,wp.y*.09+3.)),fine=vn(vec2(al*2.3,wp.y*1.9)),st=vn(vec2(al*.33+20.,wp.y*.03));
         vec3 k=mix(vec3(.20,.185,.165),vec3(.40,.375,.34),lay*.55+fine*.45);k=mix(k,vec3(.30,.20,.12),smoothstep(.55,.8,st)*.55);k*=1.-.45*smoothstep(.42,.28,jt);k*=1.-.35*smoothstep(.35,.15,abs(fract(wp.y/9.+.2*vn(p*.05))-.5)*2.-.55);

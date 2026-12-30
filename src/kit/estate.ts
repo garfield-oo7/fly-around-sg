@@ -15,7 +15,7 @@ export const PAINT=new T.MeshStandardMaterial({vertexColors:true});PAINT.name='r
 /** Hidden beyond a hundred metres or so, never casts a shadow. */
 export const FINE=new T.MeshStandardMaterial({vertexColors:true});FINE.name='fine';
 /** What scripts/island/estate.py writes for a tile, in decimetres. */
-export interface EstateFile{w?:number[][];p?:number[];c?:string[];a?:[string,...number[]][]}
+export interface EstateFile{w?:number[][];/** Metres of covered walk left out by hand. The posts of the rest are spaced by the length of all. */cut?:number;p?:number[];c?:string[];a?:[string,...number[]][]}
 export const loadEstate=tileLayer<EstateFile>('estate',()=>({}));
 /** Everything the parts of an estate share: the tile, heights as drawn, and what must be kept clear. */
 export interface Site{/** Buildings modelled by hand, which bring their own posts. */skip?:Set<string>;raw:RawTile;d:RegionData;g:Ground;e:EstateFile;y:(x:number,z:number)=>number;clear:Clear;/** Tile's own seed. */seed:number;/** Which part of town a spot is in: neighbours share their colours. */quarter:(x:number,z:number)=>number;spots:Spot[];/** Triangles after each stage, when a check asks. *//** Lab only: stretches the triangle limits. */cap?:number;/** Triangles `estateBase` made for this tile. */base?:number;/** Triangles kept back for the courts and playgrounds of the tile still to come. */hold?:number;tally?:Record<string,number>}
@@ -52,6 +52,9 @@ export function whole(d:RegionData,e:EstateFile){const by=new Map((e.a??[]).map(
   for(const a of d.areas)if(a.kind==='pitch'&&a.poly.length>2){const c=centroid(a.poly);for(const b of d.buildings)if(/^(roof|canopy)$/.test(b.kind)&&b.h<7&&inPoly(...c,b.poly)){const up=7.6-b.h;b.h+=up;if(b.minH>0)b.minH+=up}}
   // A public swimming complex can be mapped as one pool from fence to fence. That much water is deck.
   for(const a of d.areas)if(a.kind==='pool'&&Math.abs(area(a.poly))>5000)a.kind='plaza'}
+/** Shelves whose mean survey height is wrong for the paths beside them: height, and metres kept level outside the outline. The playground beside
+    the Keppel Coastal Trail lies on ground surveyed from 7 to 18 m. Its mean, 14.15 m, ended in a bank of 1 in 1.2 across the trail. */
+const SHELF:Record<string,{y:number;rim:number}>={w428913458:{y:10,rim:2}};
 /** Courts, fields and pools are level in life, and the 30 m survey is not. Takes the survey `T_` and the grid with level roads made from it, and
     puts each of them on a shelf at its own mean height that eases into the land. Roads keep their height. */
 export function bedded(T_:TerrainData,G:TerrainData,d:RegionData,/* Open halls: the survey took their roofs for a hill. They go down to the lower ground round them. */halls:Pt[][]=[]):TerrainData{
@@ -63,8 +66,8 @@ export function bedded(T_:TerrainData,G:TerrainData,d:RegionData,/* Open halls: 
   // Neighbours with one deck between them share a level, unless the land really steps down between them.
   const M=L.map(a=>{const c=centroid(a.poly);let s=0,n=0;for(const p of[c,c,...a.poly]){const h=at(...p)-low(...p);if(h>.5){s+=h;n++}}if(a.kind==='hall'){const e=a.poly.flatMap((p,i)=>{const q=a.poly[(i+1)%a.poly.length];return[0,.25,.5,.75].map(t=>at(p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t))}).filter(h=>h>.5).sort((x,y)=>x-y);s=e.length?Math.max(e[Math.floor(e.length*.08)],e[e.length>>1]-1.6):0;n=e.length?1:0}return{b:box(a.poly),y:n?s/n:NaN,A:Math.abs(area(a.poly))+1,pool:a.kind==='pool',hall:a.kind==='hall',set:-1}}),flat:number[]=[];
   M.forEach((m,i)=>{if(m.set>=0||isNaN(m.y))return;const set=[i];m.set=flat.length;let Y=0,W_=0;for(let q=0;q<set.length;q++){const o=M[set[q]],g=o.pool?14:5;Y+=o.y*o.A;W_+=o.A;M.forEach((t,j)=>{if(t.set>=0||t.hall||m.hall||t.pool!==o.pool||isNaN(t.y)||Math.abs(t.y-m.y)>1.6||t.b.x0-g>o.b.x1||t.b.x1+g<o.b.x0||t.b.z0-g>o.b.z1||t.b.z1+g<o.b.z0)return;t.set=m.set;set.push(j)})}flat.push(Y/W_)});
-  for(const[n,a]of L.entries()){const k=box(a.poly);if(M[n].set<0)continue;const y=flat[M[n].set],E=16,R=roads.filter(r=>r.b.x1>k.x0-E-6&&r.b.x0<k.x1+E+6&&r.b.z1>k.z0-E-6&&r.b.z0<k.z1+E+6);
-    for(let b=Math.max(0,Math.ceil((k.z0-E-Z0)/C));b<=Math.min(N-1,(k.z1+E-Z0)/C);b++)for(let q=Math.max(0,Math.ceil((k.x0-E-X0)/C));q<=Math.min(N-1,(k.x1+E-X0)/C);q++){const x=q*C+X0,z=b*C+Z0,o=b*N+q;if(src[o]<=.5)continue;let D=0;if(!inPoly(x,z,a.poly)){D=1e9;for(let i=0;i<a.poly.length;i++)D=Math.min(D,segDist(x,z,a.poly[i],a.poly[(i+1)%a.poly.length]))}if(D>=E)continue;let w=1-smooth(8.5,E,D);if(D>0)for(const r of R)for(let i=1;i<r.r.pts.length;i++){const e=segDist(x,z,r.r.pts[i-1],r.r.pts[i])-r.w;if(e<6)w=Math.min(w,smooth(.5,6,e))}
+  for(const[n,a]of L.entries()){const k=box(a.poly);if(M[n].set<0)continue;const own=SHELF[(a as {id?:string}).id??''],y=own?.y??flat[M[n].set],E=16,R=roads.filter(r=>r.b.x1>k.x0-E-6&&r.b.x0<k.x1+E+6&&r.b.z1>k.z0-E-6&&r.b.z0<k.z1+E+6);
+    for(let b=Math.max(0,Math.ceil((k.z0-E-Z0)/C));b<=Math.min(N-1,(k.z1+E-Z0)/C);b++)for(let q=Math.max(0,Math.ceil((k.x0-E-X0)/C));q<=Math.min(N-1,(k.x1+E-X0)/C);q++){const x=q*C+X0,z=b*C+Z0,o=b*N+q;if(src[o]<=.5)continue;let D=0;if(!inPoly(x,z,a.poly)){D=1e9;for(let i=0;i<a.poly.length;i++)D=Math.min(D,segDist(x,z,a.poly[i],a.poly[(i+1)%a.poly.length]))}if(D>=E)continue;let w=1-smooth(own?.rim??8.5,E,D);if(D>0)for(const r of R)for(let i=1;i<r.r.pts.length;i++){const e=segDist(x,z,r.r.pts[i-1],r.r.pts[i])-r.w;if(e<6)w=Math.min(w,smooth(.5,6,e))}
       if(M[n].hall)w*=smooth(1,14,Math.min(x,z,512-x,512-z));/* The next tile does not know about it. */
       if(w>W[o]){W[o]=w;H[o]=src[o]+(y-src[o])*w}}}
   return{...G,heights:H as any}}
@@ -120,7 +123,7 @@ export function slope(pen:Pen,p:Pt[],y:(x:number,z:number)=>number,H:number,unde
 export function lid(pen:Pen,p:Pt[],y:number,H:number,c:number,edge=c){const v=p.map(q=>new T.Vector2(q[0],q[1]));pen.tint(c);for(const[a,b,d]of T.ShapeUtils.triangulateShape(v,[]))pen.tri([p[a][0],y,p[a][1]],[p[b][0],y,p[b][1]],[p[d][0],y,p[d][1]]);if(H<=0)return;pen.tint(edge);let s=0;for(let i=0,j=p.length-1;i<p.length;j=i++)s+=p[j][0]*p[i][1]-p[i][0]*p[j][1];
   for(let i=0;i<p.length;i++){let a=p[i],b=p[(i+1)%p.length];if(s<0)[a,b]=[b,a];pen.quad([a[0],y-H,a[1]],[a[0],y,a[1]],[b[0],y,b[1]],[b[0],y-H,b[1]])}}
 /** Posts, cross beams and lights under the roofs. */
-function under(s:Site,pen:Pen,w:World){const L=walks(s);let len=0;for(const k of L)len+=lineLength(k.p);const ease=clamp(len/900,1,2.4);
+function under(s:Site,pen:Pen,w:World){const L=walks(s);let len=s.e.cut??0;for(const k of L)len+=lineLength(k.p);const ease=clamp(len/900,1,2.4);
   // Ceiling strips below, folded seams on top. Only thin lines, so they show close by and cost little.
   if(len<2600)for(const k of L){const S=k.look.shape,top=S===FLAT;if(k.look.shape===WING)continue;const strip=(u:number,h:number,c:number,down:boolean)=>{const A=offsetLine(k.p,u*k.w-.014),B=offsetLine(k.p,u*k.w+.014),P=(l:Pt[],i:number):V=>[l[i][0],k.y[i]+h,l[i][1]];pen.use(COURT,c,false);for(let i=1;i<k.p.length;i++)down?pen.quad(P(A,i-1),P(A,i),P(B,i),P(B,i-1)):pen.quad(P(B,i-1),P(B,i),P(A,i),P(A,i-1))};
     for(const u of len<600?[-.6,-.2,.2,.6]:[-.34,.34])strip(u,-.02,0x6d706c,true);if(top&&len<600)for(const u of[-.75,-.25,.25,.75])strip(u,.26,0x8a8d8a,false)}
