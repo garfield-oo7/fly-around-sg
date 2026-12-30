@@ -93,12 +93,29 @@ export class World{
         if(!inRing(u,v,l))continue;
         const y=this.groundAt(u,v,Math.min(l.high,altitude),0,1.7);
         if(y===null||y<l.low||y>l.high||y>altitude)continue;
-        if(this.posts.at(u,v)?.some(p=>y+1.7>=p.y0&&y+.4<=p.y1&&Math.hypot(u-p.x,v-p.z)<p.r+clearance))continue;
-        if(this.walls.at(u,v)?.some(w=>y+1.7>=w.y0&&y+.4<=w.y1&&segDist(u,v,[w.x0,w.z0],[w.x1,w.z1])<clearance))continue;
-        return [u,y,v]
+        if(this.clear(u,v,y,clearance))return [u,y,v]
       }
     }
     return null
+  }
+  /** Is a standing player this far from every wall and post? Unlike `resolve`, this also holds at the exact centre of a post. */
+  clear(x:number,z:number,y:number,r:number){
+    return !this.posts.at(x,z)?.some(p=>y+1.7>=p.y0&&y+.4<=p.y1&&Math.hypot(x-p.x,z-p.z)<p.r+r)&&
+      !this.walls.at(x,z)?.some(w=>y+1.7>=w.y0&&y+.4<=w.y1&&segDist(x,z,[w.x0,w.z0],[w.x1,w.z1])<r)
+  }
+  /** Every level with room to stand at a point, lowest first. A level with
+   * another between its feet and head is left out, even if that one has no
+   * thickness: the ground under a low boardwalk is no place to arrive. So is
+   * a thin slab a storey above another floor, the roof of a covered walk. */
+  floors(x:number,z:number,tall=1.7){
+    const land=this.terrain(x,z),all=land===null?[]:[{h:land,thin:false}];
+    for(const s of this.surfaces.at(x,z)??[])if(inRing(x,z,s)){
+      const h=typeof s.y==='number'?s.y:s.y(x,z);
+      if(land===null||h>land)all.push({h,thin:!!s.thickness&&s.thickness<=.2})
+    }
+    all.sort((a,b)=>a.h-b.h);
+    return all.filter(({h,thin},i)=>!all.some((q,j)=>j>i&&(q.h===h||q.h>h+.01&&q.h<h+tall)||
+      thin&&h-q.h>2.5&&h-q.h<3.5)&&this.groundAt(x,z,h,.01,tall)!==null).map(q=>q.h)
   }
   /** Highest thing to stand on at or below y + step. With a player height, also require headroom under solid decks. */
   groundAt(x:number,z:number,y=1e4,step=.55,tall=0):number|null{

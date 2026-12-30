@@ -1,7 +1,7 @@
-import * as T from 'three';
+import * as T from 'three';import {clamp,segDist} from '../core/geo';
 import {Site,panel,curtain,veil,lin,type Ctx,type Model,type Pt,type V3} from './util';
 import {PLAIN,dist,flight,mix3,rail,ring,rnd,spiral} from './reservekit';
-/* Lookout towers of the parks and nature reserves, from photos of 2007 to 2026. Nobody climbs them here, but their top decks are there to look at. */
+/* Lookout towers of the parks and nature reserves, from photos of 2007 to 2026. Upper Seletar's can be climbed. The others are to look at. */
 type Kind=Parameters<Site['tree']>[0];
 type Rail=Parameters<typeof rail>[3];
 const disc=(M:Model,r:number,y0:number,y1:number,n:number,col:number,floor:number,a=0,x=0,z=0)=>{const p=ring(n,r,a,x,z);M.wall(p,y0,y1,panel,col,PLAIN);M.cap(p,y1,panel,floor,[.15,4,0,0]);M.cap(p,y0,panel,col,PLAIN)};
@@ -10,28 +10,39 @@ const hoop=(p:Pt[],y:number):V3[]=>[...p,p[0]].map(q=>[q[0],y,q[1]]);
 function zigzag(s:Site,o:{y0:number;y1:number;n:number;run:number;w:number;land:number;gap:number;col:number;tread:number;rail:Rail;first?:number}){const{all:A,near:N}=s,h=(o.y1-o.y0)/o.n;for(let i=0;i<o.n;i++){const e=(i%2?-1:1)*(o.first??1),z=e*o.gap/2,a:V3=[-e*o.run/2,o.y0+i*h,z],b:V3=[e*o.run/2,o.y0+(i+1)*h,z];flight(A,N,a,b,o.w,{col:o.col,tread:o.tread,rail:o.rail});
     if(i<o.n-1){const x0=e*o.run/2,x1=e*(o.run/2+o.land),W=o.gap/2+o.w/2+.1,y=b[1];A.box(o.land,.2,W*2,panel,o.col,{x:(x0+x1)/2,y:y-.2,z:0,pane:PLAIN});rail(A,N,[[x0,y,-W],[x1,y,-W],[x1,y,W],[x0,y,W]],o.rail)}}}
 
-/** Upper Seletar Reservoir lookout tower, 1969: a rocket on five fins, 19 m to the tip of its cone. */
-export function rocket(c:Ctx){const X=-5498,Z=-12795.8,q=ring(8,5,0,X,Z).map(p=>c.ground(...p)).sort((a,b)=>a-b),s=new Site(c,X,Z,.35,300,q[3]+.15),{all:A,near:N,far:F}=s,Y=s.y,low=q[0]-1.6,LEG=0xe6e9e6,PEACH=0xc9b39c,GREY=0x9a9fa1;
+/** What feet find on a winding stair: one sloped floor for each twelfth of a turn, with room to pass below. */
+function treads(s:Site,o:{y0:number;y1:number;a0:number;turns:number;r0:number;r1:number}){const n=Math.ceil(o.turns*12),w=o.turns*2*Math.PI/n;for(let i=0;i<n;i++){const m=o.a0+(i+.5)*w,at=(r:number,e:number):Pt=>[Math.cos(m+e*w)*r,Math.sin(m+e*w)*r],y=(k:number)=>lin(o.y0,o.y1,k/n);
+    s.c.world.addSurface([at(o.r0,-.51),at(o.r1,-.51),at(o.r1,0),at(o.r1,.51),at(o.r0,.51)].map(s.out),(x,z)=>{const p=s.loc([x,z]),d=Math.atan2(p[1],p[0])-m;return lin(y(i),y(i+1),clamp(.5+(d-Math.round(d/2/Math.PI)*2*Math.PI)/w,0,1))},undefined,.16)}}
+
+/** Upper Seletar Reservoir lookout tower, 1969: a rocket on five fins, 19 m to the tip of its cone. The stair goes up through the deck and out of the
+ * brick drum by a door. Judged from photos: the pitch of the stair, about 2.5 m a turn, and the place of the door. */
+export function rocket(c:Ctx){const X=-5498,Z=-12795.8,q=[1,3,5,6.6].flatMap(r=>ring(16,r,0,X,Z)).map(p=>c.ground(...p)).sort((a,b)=>a-b),s=new Site(c,X,Z,.35,300,q[q.length-1]+.04),{all:A,near:N,far:F}=s,Y=s.y,low=q[0]-1.6,LEG=0xe6e9e6,PEACH=0xc9b39c,GREY=0x9a9fa1;
   // Paved round with a tiled kerb and clipped hedges.
   A.cyl(6.6,6.6,Y-low,panel,0xd6d0c4,{y:low,pane:[.3,.3,0,0]},36);A.cyl(5.9,5.9,.02,panel,0x8d8882,{y:Y,pane:[.4,.4,0,0]},24);s.floor(ring(16,6.6),Y);c.world.addPoly(ring(16,6.6).map(s.out),low,Y-.1,false);for(let i=0;i<26;i++){const a=i/26*6.283;if(Math.abs(((a+.3)%3.14)-1.5)<.3)continue;s.tree('shrub',Math.cos(a)*6.15,Math.sin(a)*6.15,{y:Y-.05,h:.42+.12*rnd(i),spread:1.7,tint:i%3?undefined:0xf0f09a})}
   // Five fins that pinch in at a waist and flare out again under the deck.
   const fin:Pt[]=[[2.72,0],[3.45,0],[2.42,3.7],[3.28,13.2],[2.5,13.2],[1.72,3.2]];for(let k=0;k<5;k++){const a=k*Math.PI*.4,g=new T.ExtrudeGeometry(new T.Shape(fin.map(p=>new T.Vector2(p[0],p[1]))),{depth:.36,bevelEnabled:false}).translate(0,0,-.18);A.add(g,'plaster',LEG,{ry:-a,y:Y});const b=ring(1,2.95,a)[0];s.post(b[0],b[1],.35,3);
     // Beams reach in from the fins to the drum, under the deck.
-    A.beam([Math.cos(a)*1.6,Y+12.95,Math.sin(a)*1.6],[Math.cos(a)*4.1,Y+12.95,Math.sin(a)*4.1],.34,.5,'plaster',LEG)}
+    A.beam([Math.cos(a)*1.75,Y+12.95,Math.sin(a)*1.75],[Math.cos(a)*4.1,Y+12.95,Math.sin(a)*4.1],.34,.5,'plaster',LEG)}
   // The stair: open at the foot, then a drum of rough render, then glass and louvres in three bands.
   for(let i=0;i<44;i++){const a=i/44*6.283,p=[Math.cos(a)*7.2,Math.sin(a)*7.2] as Pt,w=s.out(p),g=c.ground(...w);if(g<Y-.5)s.tree('shrub',p[0],p[1],{y:g-.05,h:Math.min(1.15,Y-g+.05),spread:1.4})}
-  A.cyl(.3,.3,13,'plaster',PEACH,{y:Y},8);const R=1.68;spiral(A,N,{r0:.28,r1:1.5,y0:Y,y1:Y+2.6,a0:.4,turns:.95,col:PEACH,tread:PEACH,edge:.02,rail:{col:0x8b9092,h:.95,r:.02,post:.5,w:.03,wires:[.5]}});N.surf(60,1,(u,v)=>{const a=u*4.4*6.283;return[Math.cos(a)*lin(.3,1.5,v),Y+2.6+u*10.6,Math.sin(a)*lin(.3,1.5,v)]},panel,PEACH,{pane:[.6,.4,.5,0],uv:(u,v)=>[u*30,v]});
-  A.cyl(R,R,3.2,'plaster',0xe4e2da,{y:Y+2.15},20,true);A.cyl(R,R,.02,'plaster',0xb9b6ac,{y:Y+2.13},20);for(let i=0;i<7;i++){const a=i*2.4+.5,p=ring(1,R+.01,a)[0];N.box(.16,.34,.1,'plaster',0x2c2a27,{x:p[0],y:Y+2.6+(i*1.37%2.3),z:p[1],ry:Math.PI/2-a})}
+  A.cyl(.3,.3,15.92,'plaster',PEACH,{y:Y},8);const R=1.68,TOP=13.9,/* Where the stair comes up, the landing beside it and the door. */UP=3.773,LAND=1.25,DOOR=UP+LAND/2,GAP=.27,TURNS=4+UP/2/Math.PI,FOOT={y0:Y,y1:Y+2.6,a0:.4,turns:.95},FLIGHT={y0:Y+2.6,y1:Y+TOP,a0:0,turns:TURNS};spiral(A,N,{r0:.28,r1:1.5,y0:Y,y1:Y+2.6,a0:.4,turns:.95,col:PEACH,tread:PEACH,edge:.02,rail:{col:0x8b9092,h:.95,r:.02,post:.5,w:.03,wires:[.5]}});spiral(N,N,{r0:.28,r1:R-.02,...FLIGHT,col:PEACH,tread:PEACH,edge:.02});treads(s,{...FOOT,r0:.2,r1:1.5});treads(s,{...FLIGHT,r0:.2,r1:R});s.post(0,0,.3,16);
+  A.cyl(R,R,3.2,'plaster',0xe4e2da,{y:Y+2.15},20,true);A.cap(ring(20,R),Y+2.15,'plaster',0xb9b6ac,PLAIN,[ring(20,1.5)]);A.wall(ring(20,R-.02).reverse(),Y+2.15,Y+5.35,'plaster',0xe4e2da);for(let i=0;i<7;i++){const a=i*2.4+.5,p=ring(1,R+.01,a)[0];N.box(.16,.34,.1,'plaster',0x2c2a27,{x:p[0],y:Y+2.6+(i*1.37%2.3),z:p[1],ry:Math.PI/2-a})}
   for(const[y0,y1]of[[5.35,7.65],[8.1,10.35],[10.95,13.2]])for(let k=0;k<20;k++){const a=ring(20,R,0),p=a[k],r=a[(k+1)%20],lou=(k*7+Math.round(y0))%5===0;
     if(lou){const m=lin(y0,y1,.5);A.wall([p,r],Y+y0,Y+m,panel,0xd9d8d2,[3,.11,0,0],{open:true});A.wall([p,r],Y+m,Y+y1,curtain,0x30383a,[.53,1.1,.9,4],{open:true})}else A.wall([p,r],Y+y0,Y+y1,curtain,0x30383a,[.53,1.12,.9,4],{open:true});N.box(.05,y1-y0,.06,'metal',0xb5b8b7,{x:p[0]*1.01,y:Y+y0,z:p[1]*1.01,skip:'y'})}
   const band=(r0:number,r1:number,y0:number,y1:number,col:number,n=36)=>{const a=ring(n,r1),b=ring(n,r0);A.wall(a,Y+y0,Y+y1,'plaster',col);A.wall(b.slice().reverse(),Y+y0,Y+y1,'plaster',col);A.cap(a,Y+y1,panel,col,PLAIN,[b]);A.cap(a,Y+y0,panel,col,PLAIN,[b])};
   band(R,2.28,7.6,8.12,PEACH);band(2.36,3.02,10.35,11,PEACH);
   // The deck, its deep peach edge, ten posts and a rail of wavy bars.
-  const D=4.3;A.cyl(D,D,.82,'plaster',PEACH,{y:Y+13.15},40,true);A.cap(ring(40,D),Y+13.9,panel,0xa08f86,[.3,.3,0,0]);A.cap(ring(40,D-.02),Y+13.3,panel,0xa9aeae,PLAIN);A.cyl(3.5,3.5,.3,'plaster',LEG,{y:Y+13.02},30,true);
+  const D=4.3;A.cyl(D,D,.82,'plaster',PEACH,{y:Y+13.15},40,true);A.cap(ring(40,D),Y+TOP,panel,0xa08f86,[.3,.3,0,0],[ring(20,R)]);A.cap(ring(40,D-.02),Y+13.3,panel,0xa9aeae,PLAIN,[ring(20,R)]);A.wall(ring(20,R).reverse(),Y+13.2,Y+TOP,'plaster',PEACH);A.cyl(3.5,3.5,.3,'plaster',LEG,{y:Y+13.02},30,true);
   for(let k=0;k<10;k++){const a=k*Math.PI/5+.31,p=ring(1,D+.02,a)[0];A.box(.34,1.72,.2,'plaster',GREY,{x:p[0],y:Y+13.55,z:p[1],ry:Math.PI/2-a});const at=(t:number,y:number):V3=>{const b=a+t*Math.PI/5;return[Math.cos(b)*(D-.06),Y+y,Math.sin(b)*(D-.06)]};for(let j=0;j<4;j++){N.beam(at(j/4,15.05),at((j+1)/4,15.05),.06,.05,'metal',GREY);N.beam(at(j/4,14.02),at((j+1)/4,14.02),.05,.04,'metal',GREY)}F.beam(at(0,15.05),at(1,15.05),.08,.07,'metal',GREY);
     for(let j=1;j<20;j++){const t=j/20,w=(j&1?1:-1)*.012;N.beam(at(t,14.02),at(t+w,14.3),.02,.02,'metal',0xb9bdbd);N.beam(at(t+w,14.3),at(t+w,14.8),.02,.02,'metal',0xb9bdbd);N.beam(at(t+w,14.8),at(t,15.05),.02,.02,'metal',0xb9bdbd)}F.quad(at(.04,14.02),at(.96,14.02),at(.96,15.05),at(.04,15.05),veil,0xb9bdbd)}
-  // The brick drum and the flared cone with its weathervane.
-  A.cyl(1.95,1.95,2.1,panel,0xc9cac6,{y:Y+13.9,pane:[.42,.21,0,0]},20,true);for(let k=0;k<5;k++){const p=ring(1,1.98,k*Math.PI*.4)[0];A.box(.22,2.1,.22,'plaster',LEG,{x:p[0],y:Y+13.9,z:p[1],ry:-k*Math.PI*.4})}
+  // The brick drum with its door, a landing over the stair below it, and the flared cone with its weathervane.
+  const arc=(r:number,a:number,b:number,n:number):Pt[]=>Array.from({length:n+1},(_,i)=>{const t=lin(a,b,i/n);return[Math.cos(t)*r,Math.sin(t)*r]}),drum=(r:number)=>arc(r,DOOR+GAP,DOOR-GAP+2*Math.PI,20),land:Pt[]=[...arc(.28,UP,UP+LAND,3),...arc(R+.02,UP,UP+LAND,5).reverse()];
+  A.wall(drum(1.95),Y+TOP,Y+16,panel,0xc9cac6,[.42,.21,0,0],{open:true});A.wall(drum(1.85).reverse(),Y+TOP,Y+16,panel,0xb9bab6,[.42,.21,0,0],{open:true});for(const e of[-1,1]){const p=ring(1,1.9,DOOR+e*GAP)[0];A.box(.12,2.1,.14,'plaster',LEG,{x:p[0],y:Y+TOP,z:p[1],ry:-DOOR-e*GAP})}
+  A.prism(land,Y+TOP-.16,Y+TOP,panel,0xa08f86,[.3,.3,0,0]);{const p=arc(1,UP+LAND,UP+LAND,1)[0];rail(A,N,[[p[0]*.32,Y+TOP,p[1]*.32],[p[0]*1.84,Y+TOP,p[1]*1.84]],{col:0x8b9092,h:1,r:.02,post:.5,w:.03,wires:[.5]});c.world.addRail([s.out([p[0]*.2,p[1]*.2]),s.out([p[0]*1.95,p[1]*1.95])],Y+TOP-.05,Y+TOP+1)}
+  // Its floors, walls and rails.
+  c.world.addSurface(ring(24,D).map(s.out),Y+TOP,[ring(20,R).map(s.out)],.6);s.c.world.addSurface(land.map(s.out),Y+TOP,undefined,.16);c.world.addPoly(ring(24,D-.06).map(s.out),Y+13.2,Y+15.1,false);c.world.addPoly(ring(20,R).map(s.out),Y+2.15,Y+13.5);{const p=drum(1.9).map(s.out);for(let i=1;i<p.length;i++)c.world.addWall(p[i-1],p[i],Y+TOP,Y+16)}
+  {const n=12,at=(i:number):Pt=>s.out(ring(1,1.46,FOOT.a0+(.1+.9*i/n)*FOOT.turns*2*Math.PI)[0]),y=(i:number)=>Y+2.6*(.1+.9*i/n);for(let i=0;i<n;i++)c.world.addWall(at(i),at(i+1),y(i)-.1,y(i+1)+.95,false)}
+  for(let k=0;k<5;k++){const p=ring(1,1.98,k*Math.PI*.4)[0];A.box(.22,2.1,.22,'plaster',LEG,{x:p[0],y:Y+13.9,z:p[1],ry:-k*Math.PI*.4})}
   A.cyl(2.85,2.85,.1,panel,0x9b9fa0,{y:Y+15.92,pane:PLAIN},28);A.lathe([[2.87,15.98],[2.9,16.22],[2.2,16.42],[1.6,16.85],[1.12,17.4],[.72,18],[.36,18.6],[.1,19.05],[.001,19.1]].map(p=>[p[0],p[1]] as [number,number]),panel,0x737a81,{y:Y},24);A.bar([0,Y+19,0],[0,Y+19.9,0],.035,'metal',0x43474a,5);N.add(new T.SphereGeometry(.13,7,5),'metal',0x7a3b2e,{y:Y+19.4});for(const a of[0,Math.PI/2])N.box(.6,.03,.03,'metal',0x43474a,{y:Y+19.6,ry:a});N.box(.36,.2,.02,'metal',0x8d3428,{y:Y+19.8});
   s.glow(0,0,8,0xffd9a8,.8);s.done()}
 
@@ -72,7 +83,7 @@ export function aerie(c:Ctx){const s=new Site(c,-14492.4,-17853.4,0,260),{all:A,
   disc(A,R+.45,Y+FL-.3,Y+FL,n,W,0x574c45);A.cyl(2.8,R,.7,'timber',D,{y:Y+FL-.98},n,true);for(let k=0;k<n;k++){const a=p[k],b=p[(k+1)%n];A.box(.17,2.75,.17,'timber',D,{x:a[0],y:Y+FL,z:a[1],skip:'y'});const m:Pt=[(a[0]+b[0])/2,(a[1]+b[1])/2];A.box(.13,2.75,.13,'timber',k%2?0xb7a48c:D,{x:m[0],y:Y+FL,z:m[1],skip:'y'});A.wall([a,b],Y+FL+.05,Y+FL+.98,panel,W,[2,.16,0,0],{open:true});for(const h of[1.05,2.1,2.35])A.beam([a[0],Y+FL+h,a[1]],[b[0],Y+FL+h,b[1]],.08,.09,'timber',D)}
   twotier(s,n,0,Y+FL+2.6,5.6,2.5,1.45,2.9,1.05,{col:0x8b8072,under:0x3a2f2a});
   // Mangroves close round its legs, up to the floor.
-  for(let i=0;i<34;i++){const a=i*2.4,q=5.6+8.5*Math.sqrt(rnd(i,31)),x=Math.cos(a)*q,z=Math.sin(a)*q,w=s.out([x,z]);s.tree((i%4?'mangrove':'thicket') as Kind,x,z,{y:c.ground(...w)-.2,h:i%4?Math.min(FL-1.2+Math.max(0,q-8)*.35,8+5*rnd(i,32)):3+1.5*rnd(i,32),spread:1.1})}s.done()}
+  for(let i=0;i<34;i++){const a=i*2.4,q=5.6+8.5*Math.sqrt(rnd(i,31)),x=Math.cos(a)*q,z=Math.sin(a)*q,w=s.out([x,z]);/* The boardwalk to its foot stays open. */if(segDist(w[0],w[1],[-14508.9,-17850.1],[-14492.5,-17853.4])<2)continue;s.tree((i%4?'mangrove':'thicket') as Kind,x,z,{y:c.ground(...w)-.2,h:i%4?Math.min(FL-1.2+Math.max(0,q-8)*.35,8+5*rnd(i,32)):3+1.5*rnd(i,32),spread:1.1})}s.done()}
 
 /** Pasir Ris bird-watching tower, 12 m: a six-sided timber room on a cream concrete frame, stairs winding up through it. */
 export function pasirris(c:Ctx){const HEX=.787,s=new Site(c,10772.4,-10372.8,-.96,230),{all:A,near:N}=s,Y=s.y+.1,CR=0xe9e1c6,D=0x534541,H=2.05,FL=8.1,r:Rail={col:D,h:1.05,r:.045,post:1.2,w:.1,mat:'timber',bars:.2,bar:.04,wires:[.22,.85]};

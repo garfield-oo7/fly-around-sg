@@ -7,9 +7,12 @@ import {lanchar,lancharBanks,lining,sealDrain} from './lanchar';
 import {bedokPIE,pieApproaches} from './bedokPIE';
 import {bedokBridge,bedokSite,bedokWalk,bedokPaving,hasBedokPC} from './bedok';
 import {hasOrd,ordBridge,ordLights,ordPaving,ordWays} from './ord';
+import {inRailTruss,railTruss,railTrussDetail,railTrussOf} from './railTrusses';
 import {footStrokes} from './foot-rims';
 import {clearDeckHedges} from './hedges';
 import {alignFootpaths,followRails} from './footpaths';
+import {sixthAvenueOpenings} from './sixthAvenue';
+import {angMoKioConnector} from './angMoKioConnector';
 import {cityBank,cityDeck,cityPlaza} from './cityPlaza';
 import {heights,surface} from './terrain';
 import {fieldRoofs} from '../kit/courts';
@@ -19,17 +22,47 @@ import {survey} from './surveys';
 import {at as address,packedMap} from '../core/at';
 import {FAR2,wantedSquare} from './farFile';
 import {TileGround} from './rim';
+import {queenswayLid,queenswaySoil} from './queenswayCut';
+import {buonaVistaLid,buonaVistaSoil} from './buonaVistaCut';
+import {hindhedeClear,hindhedeSpan} from './hindhedeSpan';
+import {yishunClear,yishunTower} from './yishunTower';
+import {punggolBank,punggolBridges,punggolClear,punggolUnder} from './punggolConnector';
+import {bidadariBridge,bidadariClear,bidadariSoil} from './bidadariBridge';
+import {ecoLink,ecoLinkLamps,ecoLinkNear,ecoLinkTile,ecoLinkTrees} from './ecoLink';
+import {gekPohBridge,gekPohOwned} from './gekPohBridge';
+import {sengkangOpenings,sengkangSteps,sengkangUnder} from './sengkangPark';
+import {stagmontLid,stagmontPlanters,stagmontSoil} from './stagmontBridge';
+import {lentorSoil,lentorUnderpass} from './lentorUnderpass';
+import {pedestrianSubway,subwayFeet,subwaySoil} from './pedestrianSubway';
+import {timahBridges,timahClear} from './timahBridges';
+import {dewClear,dewCovers,dewCrossing,dewDeck} from './dewCrossing';
+import {kingAlbertBridge,kingAlbertClear} from './kingAlbertBridge';
+import {clementiBridges,clementiClear,clementiCovers} from './clementiBridges';
+import {jurongTownHallBridge,jurongTownHallClear} from './jurongTownHallBridge';
+import {telokBlangahBridge,telokBlangahClear,telokBlangahCovers} from './telokBlangahBridge';
+import {siglapBridge,siglapClear,siglapCovers} from './siglapBridge';
+import {lookoutBin} from './mandaiRoad';
+import {seletarBrackets} from './seletarCut';
+import {avenueFiveBridges,avenueFiveClear,avenueFiveCovers,avenueFivePaths} from './avenueFive';
+import {changiBayPier} from './changiBay';
+import {tampinesGirders} from './tampinesGreen';
 import {cleared,type Clearings} from './clearings';
 import {Ground,lakeside,type Paint} from '../core/ground';import {Batcher,prism} from '../core/batch';import {bridgeTop,buildRoads,isRoadDeck} from '../core/roads';import {buildBuildings,kindOf} from '../kit/buildings';import {setDropSmall} from '../kit/facepen';
 import {GlowList,longPool} from '../core/glow';import {PolyIndex,along,box,clamp,dir,inPoly,mulberry,offsetLine} from '../core/geo';
 import {bayfront} from './bayfront';
 import {southAprons} from './marinaSouth';
 import {clearDockApron,reservoirDocks} from './docks';
+import {request} from '../core/request';
+import {ubinJetty,ubinPier} from './ubinWalks';
+import {sisterArrival,sisterPlaza} from './sisterArrival';
+import {jettyBars,woodlandsJetty} from './northWetlands';
+import {woodlandsHall} from './woodlandsStation';
+import {jurongOpenings} from './jurongTrails';
 import {adjoiningWalks,landings,bankProfile,portsdownDecks,guillemardHeight} from './landings';
 import {isWalk,laid,lowerPeirce,over as overDeck,walkOpenings,walks} from './walks';import {softShore} from './strand';
-import {pickTrees,offRoad,offPaving,offTransit} from './trees';import {buildFar,indexFar,type FarWindow} from './blocks';import {pack,unite,buffers,type Packed} from './pack';import {toRegion,localTerrain,unzip,unpackFile,ring,zoned,type RawTile,type Zones} from './format';import {millenia,milleniaWalk} from './millenia';
-import {flight,amkBridge,amkPaving,bedokDetail,furnish,footbridges,RoadGrid,CAR,warmLamps,ownLamps,offShelters,stairSpace,pierObstacles} from './street';import {RoadMask} from './roadmask';import {streetSurvey} from './keep';import {giveSigns,loadSigns} from './signs';import {YARDS} from './yards';import {eased,levelled} from './level';import {OPEN,pools} from './pools';import {lanes,sweptLanes} from './lanes';import {soil,pondShore} from '../kit/soil';import {frontYards} from '../kit/frontyard';import {attachNames,loadNames,doors} from '../kit/shopfronts';
-import {spread} from '../kit/furniture';import {deckLamps,deckMap,roadLamps} from './lamps';
+import {pickTrees,offRoad,offPaving,offTransit,trailSpans} from './trees';import {buildFar,indexFar,type FarWindow} from './blocks';import {pack,unite,buffers,type Packed} from './pack';import {toRegion,localTerrain,unzip,unpackFile,ring,zoned,type RawTile,type Zones} from './format';import {millenia,milleniaWalk} from './millenia';
+import {flight,amkBridge,amkPaving,bedokDetail,furnish,footbridges,RoadGrid,CAR,warmLamps,ownLamps,offShelters,stairSpace,pierObstacles} from './street';import {RoadMask} from './roadmask';import {chestnutUnder} from './chestnutHikes';import {rifleRangeUnder} from './rifleRangeUnderpass';import {chantekClear,chantekUnder} from './chantekUnderpass';import {heritageUnder} from './punggolHeritage';import {streetSurvey} from './keep';import {giveSigns,loadSigns} from './signs';import {YARDS} from './yards';import {eased,levelled} from './level';import {OPEN,pools} from './pools';import {lanes,sweptLanes} from './lanes';import {soil,pondShore} from '../kit/soil';import {frontYards} from '../kit/frontyard';import {attachNames,loadNames,doors} from '../kit/shopfronts';
+import {hutFloors,spread} from '../kit/furniture';import type {Slab} from '../kit/slabs';import {deckLamps,deckMap,roadLamps} from './lamps';
 import {drawFuel,fuelFloor,fuelLight,fuelShade,offFuel,stations,type Station} from './fuel';import {Pen} from './pen';import {drives,opened} from './entries';
 import {halls} from '../kit/hawker';import {bedded,estateBase,estateNear,estatePaint,groomed,loadEstate,offCourts,site,walkLight,whole,type Site} from '../kit/estate';
 /* One tile, off the main thread. `base` gives the buildings, ground heights, shore, light and trees of a tile. `near` adds what
@@ -45,7 +78,9 @@ async function prebuiltRoads(){
 }
 interface Hot{names?:Awaited<ReturnType<typeof loadNames>>;signs?:Record<string,[number,string]>;packed?:ArrayBuffer;/** Trees as planted, once somebody has asked. */wood?:number[];raw:RawTile;d:RegionData;g:Ground;m:RoadMask;s:Site;fuel:Station[];seen:number;open:Pt[][];shops:number[]}
 const cache=new Map<string,Promise<Hot>>();let clock=0;
-let zones:Promise<Zones>|undefined;const zonesOf=(url:string)=>zones??=fetch(url.replace(/\/island\/.*$/,'/island/zones.bin')).then(unzip).then(b=>JSON.parse(new TextDecoder().decode(b)) as Zones).catch(()=>({}));
+let zones:Promise<Zones>|undefined;
+const zonesOf=(url:string)=>zones??=request(url.replace(/\/island\/.*$/,'/island/zones.bin'),unzip,10000)
+  .then(b=>JSON.parse(new TextDecoder().decode(b)) as Zones).catch(()=>({}));
 // Only the current build's marked files have this policy. Older marks can serve new bytes at the same URL.
 let far: {url:string;data:ReturnType<typeof indexFar>;until:number}|undefined;
 let farRequest=0;
@@ -185,13 +220,16 @@ function following(next:RequestTile[]){
 }
 async function tileBytes(url:string,priority:RequestPriority='auto',packet=false){
   const path=packet?packetUrl(url):url;
-  const response=await fetch(path,{priority});
-  if(!response.ok){
-    if(packet)missingPacket(response);
-    throw new Error(response.status+' for '+path)
-  }
-  if(packedMap&&/no-store/i.test(response.headers.get('cache-control')??''))changed();
-  return response.arrayBuffer()
+  // Leave room within the 30 s arrival wait to fall back to the source tile
+  // even when both a speculative read and the first packet stall.
+  return request(path,async response=>{
+    if(!response.ok){
+      if(packet)missingPacket(response);
+      throw new Error(response.status+' for '+path)
+    }
+    if(packedMap&&/no-store/i.test(response.headers.get('cache-control')??''))changed();
+    return response.arrayBuffer()
+  },priority==='low'?3500:packet?7000:10000,priority)
 }
 // Store compressed bytes until a tile is needed. Reject stale prefetches,
 // but use a fresh response on demand even when it says not to cache it.
@@ -226,8 +264,12 @@ function hot(i:number,j:number,url:string){
     const ready=files&&next?.current()?files:await own?.catch(()=>undefined);
     const [{raw,e,names,bytes},z,table]=await Promise.all([street(i,j,url,ready),zonesOf(url),survey(i,j)]);
     const u=new Uint8Array(bytes);
+    avenueFivePaths(raw);avenueFiveCovers(e,i,j);lookoutBin(e,i,j);
     const packed=keepMap&&u[0]===0x1f&&u[1]===0x8b?bytes:undefined;
-    zoned(raw,z[k]);alignFootpaths(raw);cityBank(raw);const d=toRegion(raw);lancharBanks(raw,d);/* A pier built by hand brings its own deck. */d.areas=d.areas.filter(a=>a.kind!=='pier'||!skip.has(a.id));pools(d);{/* Before anything reads the lamps: typical ones join the surveyed. */const l=deckLamps(raw,d),r=roadLamps(raw,d,i*512,j*512);if(l.length)(raw as any).lamp2=[...(raw as any).lamp2??[],...l];if(r.length)raw.lamp=[...raw.lamp??[],...r]}const yard=streetSurvey(raw,d);whole(d,e);attachNames(d.buildings,names);const open=halls(d.buildings),shops=doors(d.buildings);d.buildings.forEach(b=>{delete(b as any).signs});const T0=localTerrain(terrain,i,j),L0=levelled(T0,d,i*512,j*512),m=new RoadMask(raw,d,yard,matched?asphalt?.[k]:undefined),fuel=stations(d,i,j,m),g=new TileGround(mend(d,i*512,j*512),eased(L0,bedded(T0,L0,d,open),d),[...estatePaint(raw,d),...fuelFloor(fuel),...paint.filter(p=>p.poly.some(q=>q[0]>i*512-60&&q[0]<i*512+572&&q[1]>j*512-60&&q[1]<j*512+572)).map(p=>({kind:p.kind,poly:p.poly.map(q=>[q[0]-i*512,q[1]-j*512] as Pt)}))],8,town(raw)?'open':'grass');
+    zoned(raw,z[k]);alignFootpaths(raw);angMoKioConnector(raw);cityBank(raw);clementiCovers(e,i,j);telokBlangahCovers(e,i,j);siglapCovers(e,i,j);dewCovers(e,i,j);
+    // The estate layer roofs the north stair of bridge 56070 at ground level, across its foot.
+    if(i===-12&&j===-34){const n=e.w?.length;e.w=e.w?.filter(q=>q.join()!=='12,182,1359,185,1366,106,1402');if(e.w?.length!==n)e.cut=(e.cut??0)+9.4}
+    const d=toRegion(raw);ubinPier(i,j,d);lancharBanks(raw,d);/* A pier built by hand brings its own deck. */d.areas=d.areas.filter(a=>a.kind!=='pier'||!skip.has(a.id));pools(d);{/* Before anything reads the lamps: typical ones join the surveyed. */const l=deckLamps(raw,d),r=roadLamps(raw,d,i*512,j*512);if(l.length)(raw as any).lamp2=[...(raw as any).lamp2??[],...l];if(r.length)raw.lamp=[...raw.lamp??[],...r]}const yard=streetSurvey(raw,d);whole(d,e);attachNames(d.buildings,names);const open=halls(d.buildings),shops=doors(d.buildings);d.buildings.forEach(b=>{delete(b as any).signs});const T0=localTerrain(terrain,i,j),L0=levelled(T0,d,i*512,j*512),m=new RoadMask(raw,d,yard,matched?asphalt?.[k]:undefined),fuel=stations(d,i,j,m),g=new TileGround(mend(d,i*512,j*512),eased(L0,bedded(T0,L0,d,open),d),[...estatePaint(raw,d),...fuelFloor(fuel),...paint.filter(p=>p.poly.some(q=>q[0]>i*512-60&&q[0]<i*512+572&&q[1]>j*512-60&&q[1]<j*512+572)).map(p=>({kind:p.kind,poly:p.poly.map(q=>[q[0]-i*512,q[1]-j*512] as Pt)}))],8,town(raw)?'open':'grass');
     if(i===-6&&j===-18){
       const canopy=d.buildings.find(b=>b.id==='w596193755');
       if(canopy)canopy.kind='roof';
@@ -245,7 +287,7 @@ function hot(i:number,j:number,url:string){
     if(!unjoined)g.join(i,j,table.rims);
     if(raw.foot?.length){g.paths=raw.foot.map(ring);g.pathStrokes=footStrokes(i,j,g.paths,table.paths)}
     if(g.pathStrokes)followRails(i,j,g.pathStrokes);
-    g.verges=i*512>-22600&&i*512<-12500&&j*512>-1000&&j*512<6000;if(m.any)g.asphalt=(s,x,z,n)=>m.paint(s,x,z,n);{const W=drives(d.roads),F=drives(d.roads,true),P=fuel.flatMap(f=>f.ways);for(const q of['kerb','rail','guard'] as const)(raw as any)[q]=opened(raw[q],/* No path leads through a crash barrier at grade. */q==='guard'?W:F,P,q==='kerb'?(raw as any).low=new Set<string>():undefined,q==='kerb'?g:undefined)}const s=site(raw,d,g,m,e);s.skip=skip;(raw as any).own=ownLamps(raw,d,spread(s).lamps.flatMap(q=>[q[0],q[1]]),yard?.bus,yard?.yard?.map(ring));return{packed,raw,d,g,m,s,fuel,open,shops,names,signs:table.signs,seen:0}})();cache.set(k,h);h.catch(()=>cache.delete(k));/* About 5 MB each, in every worker. The next job for a tile lands in this worker one time in six, so a long memory hardly pays. */for(const key of cache.keys()){
+    g.verges=i*512>-22600&&i*512<-12500&&j*512>-1000&&j*512<6000;if(m.any)g.asphalt=(s,x,z,n)=>m.paint(s,x,z,n);g.under=[...chestnutUnder(i,j),...sengkangUnder(i,j),...heritageUnder(i,j),...punggolUnder(i,j),...rifleRangeUnder(i,j),...chantekUnder(i,j)];{const W=drives(d.roads),F=drives(d.roads,true),P=fuel.flatMap(f=>f.ways);for(const q of['kerb','rail','guard'] as const)(raw as any)[q]=opened(raw[q],/* No path leads through a crash barrier at grade. */q==='guard'?W:F,P,q==='kerb'?(raw as any).low=new Set<string>():undefined,q==='kerb'?g:undefined)}const s=site(raw,d,g,m,e);s.skip=skip;(raw as any).own=ownLamps(raw,d,spread(s).lamps.flatMap(q=>[q[0],q[1]]),yard?.bus,yard?.yard?.map(ring));return{packed,raw,d,g,m,s,fuel,open,shops,names,signs:table.signs,seen:0}})();cache.set(k,h);h.catch(()=>cache.delete(k));/* About 5 MB each, in every worker. The next job for a tile lands in this worker one time in six, so a long memory hardly pays. */for(const key of cache.keys()){
       if(cache.size<=HOT)break;
       if(!reserve.has(key))cache.delete(key)
     }}else{cache.delete(k);cache.set(k,h)}void clock++;return h}
@@ -325,6 +367,10 @@ async function base(i:number,j:number,url:string,part:(p:{water?:Ground['ponds']
   }
   // Transfer a copy. The worker keeps its grid for the streets and traffic.
   const H=heights(g).slice(),S=new Float32Array(129*129),B=new Uint8Array(129*129);let any=false,dry=true;for(let b=0;b<129;b++)for(let a=0;a<129;a++){const o=b*129+a,x=a*4,z=b*4;S[o]=g.shore(x,z);B[o]=g.isBeach(x,z)*255;if(S[o]>-6)any=true;if(S[o]<6)dry=false}
+  // The junction above stands on the ground as surveyed. Only the drawn and walked copy has the trail below it.
+  const junction=queenswayLid(i,j,H,bins.b,notes as any)??buonaVistaLid(i,j,H,bins.b,notes as any)
+    ??stagmontLid(i,j,H,bins.b,notes as any)??lentorUnderpass(i,j,H,bins.b,notes as any)
+    ??pedestrianSubway(i,j,H,bins.b,notes as any);
   const selected=g.ponds.filter(a=>lanchar(a)||a.kind==='water'&&OPEN_WATER.has(a.id)&&((a as {y?:number}).y??0)>.3);
   if(onBukitCanal(i,j)){
     const pen=new Pen(),pool=bukitDrain(i,j,g.ponds,selected,pen,notes,surface(g),pondM);
@@ -346,37 +392,70 @@ async function base(i:number,j:number,url:string,part:(p:{water?:Ground['ponds']
     bedokBridge(pen,notes,surface(g));
     pen.flush(bins.b)
   }
+  const rail=railTrussOf(i,j,d,skip);
+  if(rail){
+    const pen=new Pen();
+    railTruss(rail,pen,notes as any,surface(g));
+    pen.flush(bins.b)
+  }
   if(hasOrd(i,j,d,skip)){
     const pen=new Pen();
     ordBridge(pen,notes as any,surface(g));
     pen.flush(bins.b);
     ordLights(L)
   }
-  ponds(d,g,bins.b,onBukitCanal(i,j));reservoirDocks(i,j,d,bins.b,notes as any,L);estateBase(s,bins.b);const link=milleniaWalk(i,j,d,skip);
+  ponds(d,g,bins.b,onBukitCanal(i,j));reservoirDocks(i,j,d,bins.b,notes as any,L);
+  ubinJetty(i,j,d,bins.b,notes as any,(x,z)=>g.height(x,z));
+  sisterArrival(i,j,d,bins.b,notes as any,surface(g));
+  woodlandsJetty(i,j,d,bins.b,notes as any,L);
+  woodlandsHall(i,j,d.buildings,bins.b,notes,surface(g),L);
+  estateBase(s,bins.b);const link=milleniaWalk(i,j,d,skip);
   if(link)millenia(link.poly,bins.b,notes as any,(x,z)=>g.height(x,z));
   const meshes=bins.out();
   // A first flight can see a canal or valley before the street meshes
   // arrive. Swap the same road surface out with the plain buildings.
+  const slabs:Slab[]=[];
   for(const r of d.roads){
     if(!isRoadDeck(r)||skip.has(r.id))continue;
     const deck=bankProfile(r,i*512,j*512);
-    if(deck.y&&deck.pts.length>1)bridgeTop(bins.b,deck,deck.pts,deck.y)
+    if(deck.y&&deck.pts.length>1)slabs.push({line:deck.pts,ys:deck.y,W:bridgeTop(bins.b,deck,deck.pts,deck.y).W})
   }
   buildBuildings(d.buildings,{only:i===0&&j===13?q=>q.id!=='w166510791':link?q=>q.id!==link.id:undefined,batch:bins.b,ground:g,world:notes as any,skip,facades,origin:[i*512,j*512],park:parkOf(d),fieldRoofs:fieldRoofs(s),roofLink:roofLinks(i,j,d,g,bins.b,notes as any),detail:()=>0});if(H0.fuel.length){const pen=new Pen();drawFuel(H0.fuel,pen,(x,z)=>s.y(x,z));pen.flush(bins.b)}for(const m of bins.out()){(m as any).swap=true;meshes.push(m)}
-  const yards=(YARDS[i+'_'+j]?.yard??[]).map(ring),wood=any?planted(H0,i,j):[],trees:number[]=[];
+  const yards=(YARDS[i+'_'+j]?.yard??[]).map(ring),wood=any?planted(H0,i,j):[];let trees:number[]=[];
+  const girder=tampinesGirders(raw);
   for(let o=0;o<wood.length;o+=6){
-    const x=wood[o],z=wood[o+1];
+    const x=wood[o];let z=wood[o+1];
+    // Netheravon Road. An angsana fills the 2 m pavement of the park connector, NParks' detour round the closed
+    // Changi boardwalk. Set its trunk just behind the pavement rail.
+    if(i===27&&j===-24&&Math.hypot(x-52.36,z-501.05)<.05)z=499.1;
     // A surveyed crown centred on the footbridge.
     if(i===-24&&j===-10&&x===481.5&&z===234.5)continue;
+    if(!avenueFiveClear(i,j,x,z))continue;
+    if(junction&&!junction.clear(x,z,wood[o+3]))continue;
+    if(!yishunClear(i,j,x,z))continue;
+    if(!bidadariClear(i,j,x,z))continue;
+    if(!hindhedeClear(i,j,x,z)||!clementiClear(i,j,x,z)||!telokBlangahClear(i,j,x,z)||!siglapClear(i,j,x,z)||!punggolClear(i,j,x,z))continue;
+    if(!jurongTownHallClear(i,j,x,z))continue;
+    if(!timahClear(i,j,x,z)||!kingAlbertClear(i,j,x,z)||!dewClear(i,j,x,z))continue;
+    if(girder?.(x,z,s.y(x,z)+wood[o+2],wood[o+3]))continue;
+    // Crowns that the survey put inside the railway trusses.
+    if(rail&&inRailTruss(rail,x,z,s.y(x,z),wood[o+2],wood[o+3]))continue;
     if(!cleared(bare,i,j,x,z)&&!yards.some(p=>inPoly(x,z,p)))
       trees.push(x,z,wood[o+2],wood[o+3],wood[o+4],wood[o+5])
+  }
+  if(i+'_'+j===ecoLinkTile){
+    const pen=new Pen();
+    trees=ecoLinkTrees(i,j,trees);
+    ecoLink(i,j,pen,bins.b,notes as any,surface(g));
+    pen.flush(bins.b);
+    meshes.push(...bins.out())
   }
   const A=new Uint8Array(128*128*4),W=new Uint8Array(128*128*4);for(let b=0;b<128;b++)for(let a=0;a<128;a++){const o=(b*128+a)*4,x=a*4+2,z=b*4+2;A[o+1]=clamp(g.height(x,z)/.75,0,255);W[o]=clamp((-g.shore(x,z)+4)*4,0,255);W[o+1]=g.isBeach(x,z)*255;W[o+3]=255}deckMap(d,(o,v)=>{W[o*4+2]=Math.max(W[o*4+2],v)});
   for(const q of d.buildings){if(q.partsOnly||q.minH>6||q.h<3)continue;const k=box(q.poly);for(let b=Math.max(0,Math.ceil(k.z0/4-.5));b<=Math.min(127,k.z1/4-.5);b++)for(let a=Math.max(0,Math.ceil(k.x0/4-.5));a<=Math.min(127,k.x1/4-.5);a++){const o=(b*128+a)*4;if(q.h>A[o]&&inPoly(a*4+2,b*4+2,q.poly))A[o]=Math.min(255,q.h)}}
   fuelShade(H0.fuel,A);for(let n=0;n<trees.length;n+=6){const r=trees[n+3]/4,u=trees[n]/4-.5,v=trees[n+1]/4-.5;for(let b=Math.max(0,Math.ceil(v-r));b<=Math.min(127,v+r);b++)for(let a=Math.max(0,Math.ceil(u-r));a<=Math.min(127,u+r);a++){const f=1-Math.hypot(a-u,b-v)/r;if(f>0){const o=(b*128+a)*4;A[o+2]=Math.max(A[o+2],Math.min(1,f*2)*255);A[o+3]=Math.max(A[o+3],Math.min(255,trees[n+2]*.75))}}}
   walkLight(s,L);fuelLight(H0.fuel,L);const paint=any?sheets(g,0,0,256,512):null;
   const packed=H0.packed;H0.packed=undefined;
-  return{packed,meshes,H,S,B,water,P:pondShore(d),any,dry,trees:Float32Array.from(trees),a:A,s:W,lights:Float32Array.from(L.list),paint,walls:notes.list,top:d.buildings.reduce((m,b)=>Math.max(m,b.h),0)}}
+  return{packed,meshes,H,lid:junction?.cover,S,B,water,P:pondShore(d),any,dry,trees:Float32Array.from(trees),a:A,s:W,lights:Float32Array.from(L.list),paint,walls:notes.list,slabs,top:d.buildings.reduce((m,b)=>Math.max(m,b.h),0)}}
 const pondM=new T.MeshStandardMaterial({vertexColors:true});pondM.name='pond';
 /** Only the top of a flat shape: cut edges between tiles must not show as walls. */
 function lid(p:Pt[],y:number,h?:Pt[][]){const g=prism(p,y-.4,y,h),a=g.attributes.position,n=g.attributes.normal,ix=g.index?.array??Array.from({length:a.count},(_,i)=>i),o:number[]=[];for(let i=0;i<ix.length;i+=3)if(n.getY(ix[i])>.9&&n.getY(ix[i+1])>.9&&n.getY(ix[i+2])>.9)o.push(ix[i],ix[i+1],ix[i+2]);g.setIndex(o);return g}
@@ -426,17 +505,17 @@ function lights(raw:RawTile,d:RegionData,X:number,Z:number,open:Pt[][]=[],shops:
   return g}
 async function near(i:number,j:number,url:string){const H0=await hot(i,j,url),[names,signs]=await Promise.all([H0.names===undefined?loadNames(url):H0.names,loadSigns(i,j,H0.signs)]),{raw,d,g,m,s}=H0;d.buildings.forEach(b=>{delete(b as any).signs});attachNames(d.buildings,names);const bins=new Bins(),notes=new Notes();
   // An overhead bridge in the furniture list has no map id. Leave it out where it only repeats a bridge someone modelled by hand.
-  const hand=d.roads.filter(r=>r.bridge&&skip.has(r.id)).flatMap(r=>r.pts),over=raw.over?.filter(o=>{const p=ring(o.p);return!hand.some(q=>inPoly(q[0],q[1],p))});
+  const hand=d.roads.filter(r=>r.bridge&&skip.has(r.id)).flatMap(r=>r.pts),survey=raw.over?.filter(o=>{const p=ring(o.p);return!hand.some(q=>inPoly(q[0],q[1],p))});
   const link=milleniaWalk(i,j,d,skip);
   const roofDecks=new Set<string>();
   noteSpills([i*512,j*512]);buildBuildings(d.buildings,{only:i===0&&j===13?q=>q.id!=='w166510791':link?q=>q.id!==link.id:undefined,batch:bins.b,ground:g,world:dumb as any,skip,facades,origin:[i*512,j*512],park:parkOf(d),fieldRoofs:fieldRoofs(s),roofLink:roofLinks(i,j,d,g,bins.b,dumb as any,roofDecks),detail:()=>1,small:SMALL});const spills=takeSpills();
   const own={...d,roads:d.roads.filter(r=>!skip.has(r.id))},foot=(x:number,z:number)=>g.shore(x,z)<0?-.6:s.y(x,z)/* A pond's bed is drawn nowhere. */,still=new PolyIndex(g.ponds),decks=laid(own,(x,z)=>still.has(x,z)?-.6:foot(x,z));
   const aprons=i===1&&j===3?southAprons(s.y):[];
   const bay=j===-1&&(i===0||i===1);
-  // These two footbridges cross a quay. Lower its coping against the
+  // These three footbridges cross a quay. Lower its coping against the
   // graded surface without planting the same bridge as a boardwalk.
-  const crossing=bay?'w160588656':i===-30&&j===-13?'w1391533148':undefined;
-  let crossings=aprons;
+  const crossing=bay?'w160588656':i===-30&&j===-13?'w1391533148':i===32&&j===-19?'w1181302641':undefined;
+  let crossings=[...aprons,...dewDeck(i,j)];
   if(crossing){
     const span=own.roads.find(r=>r.id===crossing);
     if(span?.y){
@@ -452,11 +531,14 @@ async function near(i:number,j:number,url:string){const H0=await hot(i,j,url),[n
   const deckIds=new Map<number,string>(),drive=lanes(raw,d,g,m,YARDS[i+'_'+j],deckIds);
   const site=d.roads.some(isRoadDeck)?{
     height:surface(g),shore:g.shore.bind(g),onRoad:m.any?m.road.bind(m):undefined,
-    traffic:sweptLanes(drive.lanes),occupied:pierObstacles(planted(H0,i,j),raw,d,m)
+    traffic:sweptLanes(drive.lanes),occupied:chantekClear(i,j,punggolBank(i,j,pierObstacles(planted(H0,i,j),raw,d,m)))
   }:undefined;
-  const skipDecks=new Set([...skip,...roofDecks,...footbridges(raw,d,g,m),...d.roads.filter(isWalk).map(r=>r.id)]);
+  const skipDecks=new Set([...skip,...roofDecks,...d.roads.filter(isWalk).map(r=>r.id)]);
+  gekPohOwned(i,j,skipDecks);
   const ord=hasOrd(i,j,d,skip);
   if(ord)for(const id of ordWays)skipDecks.add(id);
+  const rail=railTrussOf(i,j,d,skip);
+  if(rail)for(const id of rail.ids)skipDecks.add(id);
   const connector=hasBedokPC(i,j,d,skip);
   if(connector){
     skipDecks.add('w160613135');
@@ -465,8 +547,15 @@ async function near(i:number,j:number,url:string){const H0=await hot(i,j,url),[n
       q.x=243.1;q.z=482.1
     }
   }
+  // Include replacements on the first visit. Defer to the boardwalk and landmark builders where they already own the crossing.
+  const bridges=footbridges(raw,d,g,m,skipDecks);
+  for(const id of bridges.skip)skipDecks.add(id);
+  const over=bridges.extra.length?[...survey??[],...bridges.extra]:survey;
   const graded=d.roads.map(r=>skipDecks.has(r.id)?r:bankProfile(r,i*512,j*512));
   const openings=walkOpenings(decks,graded);
+  jurongOpenings(i,j,graded,openings);
+  sengkangOpenings(i,j,graded,openings);
+  sixthAvenueOpenings(i,j,graded,openings,bins.b);
   if(bay)bayfront(i,graded,skipDecks,bins.b,notes,openings);
   const {paved,footways}=buildRoads({...d,roads:graded},g,notes as any,bins.b,skipDecks,{
     pierTile:512,site,footHeight:foot,marks:!raw.kerb?.length,openings,
@@ -481,20 +570,32 @@ async function near(i:number,j:number,url:string){const H0=await hot(i,j,url),[n
     notes.addSurface(flare,18.04,undefined,.49)
   }
   // Move one lamp to the verge beside the Telok Paku sidewalk.
-  const lamp=i===29&&j===-23?raw.lamp?.map((v,k,a)=>k%2===0&&v===852&&a[k+1]===1285?866:v):raw.lamp;
-  const street=furnish({...raw,over,lamp},d,g,m,notes as any,bins.b,mulberry(i*733+j*97),signs,drive.lanes,paved,deckIds);estateNear(s,bins.b,notes as any);{const pen=new Pen();walks(own,pen,foot,notes as any,decks);landings(graded,skipDecks,i*512,j*512,pen,notes as any,foot);
+  const lamp=i===29&&j===-23?raw.lamp?.map((v,k,a)=>k%2===0&&v===852&&a[k+1]===1285?866:v):ecoLinkLamps(i,j,raw.lamp);
+  const street=furnish({...raw,over,lamp},d,g,m,notes as any,bins.b,mulberry(i*733+j*97),signs,drive.lanes,paved,deckIds);estateNear(s,bins.b,notes as any);{const pen=new Pen();seletarBrackets(i,j,pen);walks(own,pen,foot,notes as any,decks,/* The deck over the Rifle Range pavilion (landmarks/riflePavilion.ts). */d.roads.filter(r=>r.id==='w1113121897'&&skip.has(r.id)));landings(graded,skipDecks,i*512,j*512,pen,notes as any,foot);
     // The three mapped flights up to the Lookout Loop and Sensoryscape.
     if(i===-9&&j===6){
       flight(pen,notes as any,foot,[503.9,370.9],[496.8,387.2],22.08,27.55,2.86);
       flight(pen,notes as any,foot,[431.2,478.3],[433.9,482.9],23,24.7,2.86,false)
     }
     if(i===-9&&j===7)flight(pen,notes as any,foot,[392.9,38.6],[403.5,24.8],16.08,21.52,2.86);
-    pen.flush(bins.b)}for(const[x,z,h]of spread(s).lamps){const k=s.quarter(x,z)%3,[a,b]=dir(h),o=k?0:.55;street.heads.push(x+a*o,s.y(x,z)+(k===1?4.15:3.95),z+b*o,1)}const ground=soil(g,d,i*733+j*97);groomed(s,ground.code);
+    pen.flush(bins.b)}for(const[x,z,h]of spread(s).lamps){const k=s.quarter(x,z)%3,[a,b]=dir(h),o=k?0:.55;street.heads.push(x+a*o,s.y(x,z)+(k===1?4.15:3.95),z+b*o,1)}
+  const ground=soil(g,d,i*733+j*97);
+  queenswaySoil(i,j,ground);buonaVistaSoil(i,j,ground);stagmontSoil(i,j,ground);lentorSoil(i,j,ground);
+  groomed(s,ground.code);
+  bidadariSoil(i,j,ground);
   // Use the same footprint and grade for planting as for the walkable mesh.
   if(footways.length)ground.walks=footways.map(w=>({...w,generated:true}));
+  ground.trails=trailSpans(d,g);
   if(i===-29&&j===-10)for(const {line,ys,W} of neramCrossings(d))
     (ground.walks??=[]).push({line,ys,W});
   for(const {line,ys,W} of decks.values())(ground.walks??=[]).push({line,ys,W});
+  for(const floor of hutFloors(s))(ground.walks??=[]).push(floor);
+  if(rail){
+    (ground.walks??=[]).push({line:rail.line,ys:rail.ys,W:rail.width/2});
+    const pen=new Pen();
+    railTrussDetail(rail,pen);
+    pen.flush(bins.b)
+  }
   if(connector){
     (ground.walks??=[]).push(bedokWalk);
     const pen=new Pen();
@@ -502,8 +603,94 @@ async function near(i:number,j:number,url:string){const H0=await hot(i,j,url),[n
     pen.flush(bins.b)
   }
   ground.hedge=clearDeckHedges(i,j,ground.hedge,s.y,notes.list,graded,ord?ordPaving:connector?bedokPaving:i===-5&&j===-19?amkPaving:undefined);
+  if(i===-18&&j===-14){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...hindhedeSpan(i,j,pen,bins.b,notes as any,foot,street.heads));
+    pen.flush(bins.b)
+  }
+  {
+    const pen=new Pen(),spans=gekPohBridge(i,j,pen,bins.b,notes as any,foot,street.shrubs,street.heads);
+    if(spans.length){(ground.walks??=[]).push(...spans);pen.flush(bins.b)}
+  }
+  if(i===6&&j===-25){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...sengkangSteps(i,j,graded,pen,bins.b,notes as any,foot));
+    pen.flush(bins.b)
+  }
+  if(i===6&&j===-26||i===8&&j===-27){
+    const pen=new Pen();
+    punggolBridges(i,j,[...paved,...footways],pen,notes as any,foot);
+    pen.flush(bins.b)
+  }
+  if(i===-23&&j===-24){
+    const pen=new Pen();
+    stagmontPlanters(i,j,pen,bins.b,notes as any,street.shrubs,street.heads);
+    pen.flush(bins.b)
+  }
+  if(i===3&&j===-13){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...bidadariBridge(i,j,pen,bins.b,notes as any,foot,street.shrubs));
+    pen.flush(bins.b)
+  }
+  if(i+'_'+j===ecoLinkTile){
+    const pen=new Pen();
+    ecoLinkNear(i,j,pen,ground,street.shrubs,street.heads);
+    pen.flush(bins.b)
+  }
+  if(i===-4&&j===-31){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...yishunTower(i,j,pen,bins.b,notes as any,foot));
+    pen.flush(bins.b)
+  }
+  if(i===-17&&j===-11||i===-18&&j===-8){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...clementiBridges(i,j,pen,bins.b,notes as any,foot,street.shrubs));
+    pen.flush(bins.b)
+  }
+  if(i===13&&(j===-5||j===-4)){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...siglapBridge(i,j,pen,bins.b,notes as any,foot,street.shrubs,street.heads));
+    pen.flush(bins.b)
+  }
+  if(i===35&&j===-18||i===32&&j===-19){
+    const pen=new Pen();
+    changiBayPier(i,j,pen,notes as any);
+    pen.flush(bins.b)
+  }
+  if(i===-27&&j===-12){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...jurongTownHallBridge(i,j,pen,bins.b,notes as any,foot,street.shrubs));
+    pen.flush(bins.b)
+  }
+  if(j===-13&&(i===-22||i===-18)||j===-14&&i===-19){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...timahBridges(i,j,pen,bins.b,notes as any,foot));
+    pen.flush(bins.b)
+  }
+  if(i===-22&&j===-14){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...dewCrossing(i,j,pen,bins.b,notes as any,foot,street.heads));
+    pen.flush(bins.b)
+  }
+  if(i===-16&&(j===-11||j===-12)){
+    const pen=new Pen();
+    kingAlbertBridge(i,j,pen,bins.b,notes as any,foot,ground,street.heads);
+    pen.flush(bins.b)
+  }
+  if(i===-11&&(j===2||j===3)){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...telokBlangahBridge(i,j,pen,bins.b,notes as any,foot));
+    pen.flush(bins.b)
+  }
+  if(j===-20&&i>=-2&&i<=0){
+    const pen=new Pen();
+    (ground.walks??=[]).push(...avenueFiveBridges(i,j,pen,bins.b,notes as any,foot,street.shrubs));
+    pen.flush(bins.b)
+  }
   if(aprons.length)(ground.walks??=[]).push(...aprons);
   clearDockApron(i,j,d,ground,s.y);
+  sisterPlaza(i,j,ground,s.y);
+  jettyBars(i,j,d,bins.b);
   for(const a of g.ponds)if(lanchar(a))sealDrain(a,ground);
   if(onBukitCanal(i,j))bukitPaths(raw,d.roads,g.ponds,ground,s.y);
   // Walls, gates, tiled forecourts and car porches between the landed houses and their road.
@@ -511,6 +698,7 @@ async function near(i:number,j:number,url:string){const H0=await hot(i,j,url),[n
   if(ground.hedge.length){const clear=stairSpace(raw),P=Y.paved.map(p=>({p,k:box(p)})),o:number[]=[];for(let n=0;n<ground.hedge.length;n+=4){const x=ground.hedge[n],z=ground.hedge[n+1];if(clear(x,z,.42)&&!P.some(({p,k})=>x>k.x0-.6&&x<k.x1+.6&&z>k.z0-.6&&z<k.z1+.6&&[[0,0],[.5,0],[-.5,0],[0,.5],[0,-.5]].some(e=>inPoly(x+e[0],z+e[1],p))))o.push(ground.hedge[n],ground.hedge[n+1],ground.hedge[n+2],ground.hedge[n+3])}ground.hedge=Float32Array.from(o)}
   if(H0.fuel.length){const pen=new Pen();drawFuel(H0.fuel,pen,(x,z)=>s.y(x,z),notes);pen.flush(bins.b);for(const f of H0.fuel){for(let n=0;n<f.cars.length;n+=4)Y.cars.push(f.cars[n],s.y(f.cars[n],f.cars[n+1]),f.cars[n+1],f.cars[n+2],f.cars[n+3]);
     for(const p of f.floor){const k=box(p);for(let b=Math.max(0,Math.floor(k.z0));b<=Math.min(511,k.z1);b++)for(let a=Math.max(0,Math.floor(k.x0));a<=Math.min(511,k.x1);a++)if(inPoly(a+.5,b+.5,p))ground.code[b*512+a]=5}}}
+  subwaySoil(i,j,ground);subwayFeet(i,j,notes.list,s.y);
   drive.parked=Float32Array.from([...drive.parked,...street.bikes,...Y.cars]);return{meshes:bins.out(),walls:notes.list,street,drive,soil:ground,spills}}
 // The border generator uses the same grading and raster path as a
 // normal tile, with the previous bake disabled for the entire worker.
@@ -535,7 +723,7 @@ self.onmessage=async(e:MessageEvent<Ask>)=>{const m=e.data;try{
     const t0=performance.now(),task=base(m.i,m.j,m.url,p=>(self as any).postMessage({id:m.id,part:p},[p.H.buffer,p.S.buffer,p.B.buffer]));
     if(m.next)following(m.next);
     const r=await task;
-    const tr:Transferable[]=[...r.meshes.flatMap(buffers),r.H.buffer,r.S.buffer,r.B.buffer,...r.P?[r.P.buffer]:[],r.trees.buffer,r.a.buffer,r.s.buffer,r.lights.buffer,...r.paint??[]];if(r.packed)tr.push(r.packed);(self as any).postMessage({id:m.id,ok:true,...r,ms:performance.now()-t0},tr);return}
+    const tr:Transferable[]=[...r.meshes.flatMap(buffers),r.H.buffer,r.S.buffer,r.B.buffer,...r.P?[r.P.buffer]:[],r.trees.buffer,r.a.buffer,r.s.buffer,r.lights.buffer,...r.paint??[]];if(r.packed)tr.push(r.packed);if(r.lid){tr.push(r.lid.top.buffer);if(r.lid.depths)tr.push(r.lid.depths.buffer)}(self as any).postMessage({id:m.id,ok:true,...r,ms:performance.now()-t0},tr);return}
   if(m.what==='far'){
     const chunks=await skyline(m.url,m.r===undefined?undefined:m as FarWindow);
     (self as any).postMessage({id:m.id,ok:true,chunks},chunks.flatMap(q=>[q.pos.buffer,q.nor.buffer,q.col.buffer,q.tile.buffer,q.idx.buffer]));return

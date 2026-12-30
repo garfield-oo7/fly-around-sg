@@ -1,3 +1,6 @@
+import {goneBlock} from '../../island/coastalConnector';
+import {halusShelter} from '../../island/lorongHalus';
+import wildlifePaths from '../../island/wildlifePaths.json';
 import {isPacket,unpack} from '../../island/packet'
 import {at,packedMap} from '../../core/at'
 import type {Island} from '../../island/island'
@@ -5,6 +8,8 @@ import {unzip,unpackFile,type RawTile} from '../../island/format'
 
 export const sea='#165775'
 const side=512
+// The two mapped paths on the Eco-Link carry animals over the BKE.
+const animalCrossings=new Set(wildlifePaths)
 const colours=['#36494e','#356b59',sea,'#617475','#516167']
 const streets=['#8ca19a','#abbab7','#c9d0c3','#f5e3bb','#ffca83']
 const ranks=(groups:string[])=>new Map(groups.flatMap((s,i)=>s.split(' ').map(k=>[k,i] as const)))
@@ -46,10 +51,10 @@ function chart(t:RawTile){
     const k=regions.get(a.k)
     if(k!==undefined)polygon(a,k+1)
   }
-  for(const b of t.b??[])if(b.k!=='roof')polygon(b,4)
+  for(const b of t.b??[])if(b.k!=='roof'&&!goneBlock(b.id)&&!halusShelter(b.id))polygon(b,4)
   for(const r of t.r??[]){
     const grade=roads.get(r.k),p:number[]=r.p
-    if(grade===undefined||r.tn||p.length<4)continue
+    if(grade===undefined||r.tn||p.length<4||animalCrossings.has(r.id))continue
     trace(lines[grade],p)
     if(!r.n||r.n==='yes'||r.n.length>=48)continue
     let length=0,longest=0,at=2
@@ -175,11 +180,14 @@ export function cartography(region:Island){
   function pump(){
     if(!pending&&queue.length)void load(queue.shift()!)
   }
-  function draw(c:Context,x:number,z:number,radius:number,scale:number,mini:boolean){
-    terrain(c)
+  function draw(c:Context,x:number,z:number,radius:number,scale:number,mini:boolean,bounds?:[number,number],backdrop=terrain){
     const missing:{key:string;distance:number}[]=[],names:Label[]=[]
-    for(let i=Math.floor((x-radius)/side);i<=Math.floor((x+radius)/side);i++)
-      for(let j=Math.floor((z-radius)/side);j<=Math.floor((z+radius)/side);j++){
+    const tiles:ReturnType<typeof chart>[]=[]
+    let complete=true
+    // Only the rotating compass and Nearby need the whole circumscribed circle.
+    const [rx,rz]=bounds??[radius,radius]
+    for(let i=Math.floor((x-rx)/side);i<=Math.floor((x+rx)/side);i++)
+      for(let j=Math.floor((z-rz)/side);j<=Math.floor((z+rz)/side);j++){
         const key=i+'_'+j
         if(!region.have.has(key))continue
         const dx=Math.abs((i+.5)*side-x),dz=Math.abs((j+.5)*side-z)
@@ -187,12 +195,21 @@ export function cartography(region:Island){
         const tile=cache.get(key)
         if(tile){
           cache.delete(key);cache.set(key,tile)
-          tile.draw(c,scale,mini)
-          if(!mini)names.push(...tile.names)
-        }else if(pending!==key&&(retry.get(key)??0)<=performance.now())missing.push({key,distance:dx+dz})
+          tiles.push(tile)
+        }else{
+          complete=false
+          if(pending!==key&&(retry.get(key)??0)<=performance.now())missing.push({key,distance:dx+dz})
+        }
       }
     queue=missing.sort((a,b)=>a.distance-b.distance).map(t=>t.key)
     pump()
+    if(!bounds||!complete)backdrop(c)
+    // A search can jump across the island. Replace the entire backdrop at
+    // once there, while Nearby and the compass keep following the player.
+    if(!bounds||complete)for(const tile of tiles){
+      tile.draw(c,scale,mini)
+      if(!mini)names.push(...tile.names)
+    }
     return names
   }
   return {sites,terrain,draw,stop(){queue=[]},get revision(){

@@ -61,6 +61,22 @@ def poly_dm(p, ox, oz):
     h = [q for q in (ring_dm(i.coords, ox, oz, False) for i in p.interiors) if q]
     if h: o['H'] = h
     return o
+
+def land_dm(p, ox, oz):
+    """Keep rounding from joining two banks by a zero-width strip of land.
+
+    The renderer builds a wall on every edge. At the mouth of Sungei
+    Seletar that strip put a wall straight across 51 m of open water.
+    Split rings that touch after rounding and discard collapsed lines.
+    """
+    packed = poly_dm(p, ox, oz)
+    if not packed: return []
+    def points(r): return np.asarray(r).reshape(-1, 2) / 10
+    shape = Polygon(points(packed['p']), [points(h) for h in packed.get('H', [])])
+    if shape.is_valid: return [packed]
+    fixed = shapely.set_precision(shapely.make_valid(shape), .1)
+    return [q for part in polys(fixed) if (q := poly_dm(part, 0, 0))]
+
 def line_dm(c, ox, oz):
     q = np.rint((np.asarray(c)[:, :2] - (ox, oz)) * 10).astype(int)
     keep = np.r_[True, np.any(q[1:] != q[:-1], 1)]

@@ -1,5 +1,33 @@
+import {changiBayBed} from './changiBay';
 import {Ground} from '../core/ground';
 import {heights} from './terrain';
+import {railBed} from './railCorridor';
+import {dairyFarmBed,lookoutBed} from './bukitTimahHikes';
+import {hindhedeBed} from './hindhedeSpan';
+import {chestnutBed} from './chestnutHikes';
+import {heritageBed} from './punggolHeritage';
+import {punggolBed} from './punggolConnector';
+import {queenswayBed} from './queenswayCut';
+import {buonaVistaBed} from './buonaVistaCut';
+import {islesBed} from './southernIsles';
+import {sengkangBed} from './sengkangPark';
+import {buangkokBed} from './geraldBuangkok';
+import {flyoverBed} from './angMoKioFlyover';
+import {rifleRangeBed} from './rifleRangeUnderpass';
+import {chantekBed} from './chantekUnderpass';
+import {seletarBed} from './seletarCut';
+import {stagmontBed} from './stagmontBridge';
+import {bidadariBed} from './bidadariBridge';
+import {ecoLinkBed} from './ecoLink';
+import {lakeBed} from './dragonflyLake';
+import {senapangBed} from './senapang';
+import {mamamBed} from './mamamRoad';
+import {pekanBed} from './pekanRoad';
+import {sembawangBed} from './sembawangShore';
+import {pangSuaBed} from './pangSuaBank';
+import {pangSuaNorth} from './pangSuaNorth';
+import {towpathBed} from './towpaths';
+import {pandanBed} from './pandanJunction';
 
 function decodeB64(s:string){
   const raw=atob(s),n=raw.length,out=new Uint8Array(n);
@@ -68,6 +96,7 @@ export class TileGround extends Ground{
   private water:Float64Array|null=null;
   private sand:Float64Array|null=null;
   private sisters?:[number,number];
+  private rail?:ReturnType<typeof railBed>;
   join(i:number,j:number,rows:Record<string,string>){
     const H=heights(this),points=joinHeights(H,i,j,rows,(p,y,beach)=>{
       const b=(p/129)|0,a=p-b*129,x=4*a,z=4*b;
@@ -82,6 +111,33 @@ export class TileGround extends Ground{
       const b=(p/129)|0,a=p-b*129,hd=H[p]-super.height(4*a,4*b);
       if(hd!==0||this.shifts)setRim(this.shifts??=new Float64Array(516),p,hd)
     }
+    // The far foundations keep the survey. Both sides of a seam apply the same cut to the same joined height.
+    this.rail=dairyFarmBed(i,j,queenswayBed(i,j,buonaVistaBed(i,j,railBed(i,j))));
+    this.rail=lookoutBed(i,j,hindhedeBed(i,j,this.rail));
+    this.rail=chestnutBed(i,j,this.rail);
+    this.rail=heritageBed(i,j,this.rail);
+    this.rail=islesBed(i,j,this.rail);
+    this.rail=sengkangBed(i,j,this.rail);
+    this.rail=buangkokBed(i,j,this.rail);
+    this.rail=flyoverBed(i,j,this.rail);
+    this.rail=rifleRangeBed(i,j,this.rail);
+    this.rail=chantekBed(i,j,this.rail);
+    this.rail=seletarBed(i,j,this.rail);
+    this.rail=stagmontBed(i,j,this.rail);
+    this.rail=bidadariBed(i,j,this.rail);
+    this.rail=ecoLinkBed(i,j,this.rail);
+    this.rail=punggolBed(i,j,this.rail);
+    this.rail=changiBayBed(i,j,this.rail);
+    this.rail=lakeBed(i,j,this.rail);
+    this.rail=senapangBed(i,j,this.rail);
+    this.rail=mamamBed(i,j,this.rail);
+    this.rail=pekanBed(i,j,this.rail);
+    this.rail=sembawangBed(i,j,this.rail);
+    this.rail=pangSuaBed(i,j,this.rail);
+    this.rail=pangSuaNorth(i,j,this.rail);
+    this.rail=towpathBed(i,j,this.rail);
+    this.rail=pandanBed(i,j,this.rail);
+    if(this.rail)for(let v=0;v<=128;v++)for(let u=0;u<=128;u++)H[v*129+u]=this.rail(u*4,v*4,H[v*129+u]);
     if((i===-5||i===-6)&&(j===14||j===15)){
       this.sisters=[(i+5)*512,(j-15)*512];
       for(let v=0;v<=128;v++)for(let u=0;u<=128;u++){
@@ -93,6 +149,7 @@ export class TileGround extends Ground{
   override height(x:number,z:number){
     let y=super.height(x,z);
     if(this.shifts&&!(x>=4&&x<=508&&z>=4&&z<=508))y=adjust(this.shifts,x,z,y);
+    if(this.rail)y=this.rail(x,z,y);
     return this.sisters?sistersBank(x+this.sisters[0],z+this.sisters[1],y):y
   }
   override shore(x:number,z:number){
@@ -107,17 +164,12 @@ export class TileGround extends Ground{
   }
 }
 
-// The survey rises by over ten metres behind both jetties. Follow the
-// mapped walks up the bank. All four clips use the same world coordinates.
+// The survey rises by over ten metres behind Small Sister's jetty. Follow the
+// mapped walk up the bank. All four clips use the same world coordinates.
+// Big Sister's paths are beds in southernIsles.ts.
 export function sistersBank(x:number,z:number,y:number){
-  if(x>=-25&&x<=44&&z>=-20&&z<=22){
-    const d=Math.abs(z-(4.1+.08*(x-31.3)));
-    const weight=Math.min(1,Math.max(0,(16-d)/10),Math.max(0,(x+25)/10));
-    return y+weight*(Math.min(y,1.85+Math.max(0,36-x)*.245)-y)
-  }
-  if(x<180||x>224||z<35||z>78)return y;
-  // Include the boardwalk approach south of the ferry path.
-  const d=Math.max(51.7-.105*(x-185)-z,z-61);
-  const weight=Math.min(1,Math.max(0,(14-d)/9),Math.max(0,(224-x)/7));
-  return y+weight*(Math.min(y,1.8+Math.max(0,x-184)*.28)-y)
+  if(x<-25||x>44||z<-20||z>22)return y;
+  const d=Math.abs(z-(4.1+.08*(x-31.3)));
+  const weight=Math.min(1,Math.max(0,(16-d)/10),Math.max(0,(x+25)/10));
+  return y+weight*(Math.min(y,1.85+Math.max(0,36-x)*.245)-y)
 }

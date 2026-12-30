@@ -14,6 +14,11 @@ const h2=(x:number,z:number)=>{let h=Math.imul(x|0,374761393)+Math.imul(z|0,6682
 /** Beds of one kind run on for a stretch, then change. */
 const patch=(x:number,z:number,s:number,o=0)=>h2(Math.floor(x/s+.35*Math.sin(z/s*2.1))+o,Math.floor(z/s+.35*Math.sin(x/s*1.7))-o);
 export class Planting{
+  /** Leave a little overhang at the edge. The trail index includes a metre on each side. */
+  static trailReach(p:P){
+    if(p.k==='litter'||p.k==='tuft'||p.k==='clover')return 0;
+    return Math.min(1,(REACH[p.k]??.5)*p.s*.72)
+  }
   group=new T.Group();private mesh:T.BatchedMesh;private ids=new Map<string,number>();private cells=new Map<string,P[]>();private live:(P|undefined)[]=[];private state=new Int16Array(CAP).fill(-2);private at='';private queue:[number,number][]=[];private blades:Blades;private last=new T.Vector3(1e9,0,0);private dirty=false;private due=false;private grown=0;
   constructor(private L:Lookup){let nv=0,ni=0;const gs:[string,T.BufferGeometry][]=[];for(const k of LOW)for(let v=0;v<KINDS[k].n;v++)for(let l=0;l<3;l++){const g=plantGeometry(k,v,l);nv+=g.attributes.position.count;ni+=g.index!.count;gs.push([k+v+l,g])}
     const{m}=material(true),B=this.mesh=new T.BatchedMesh(CAP*2,nv,ni,m);B.receiveShadow=true;B.frustumCulled=false;B.name='undergrowth';B.renderOrder=-2;B.userData.noMirror=true;for(const[k,g]of gs)this.ids.set(k,B.addGeometry(g));const f=this.ids.values().next().value!;for(let i=0;i<CAP*2;i++){const id=B.addInstance(f);B.setVisibleAt(id,false);B.setColorAt(id,new T.Vector4(1,1,1,0) as any)}

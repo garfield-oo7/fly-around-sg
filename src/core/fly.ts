@@ -4,7 +4,8 @@ import type {Input} from './input';import {clamp,dir} from './geo';
 export class Fly{
   on=false;followGaze=false;pos=new T.Vector3();yaw=0;pitch=0;speed=0;private vel=new T.Vector3();
   constructor(private cam:T.PerspectiveCamera,private input:Input,private height:(x:number,z:number)=>number,private box:{x0:number;z0:number;x1:number;z1:number}){}
-  start(p:T.Vector3,yaw:number,pitch=.12){this.on=true;this.pos.copy(p);this.yaw=yaw;this.pitch=pitch;this.vel.set(0,0,0)}
+  stop(){this.vel.set(0,0,0);this.speed=0}
+  start(p:T.Vector3,yaw:number,pitch=.12){this.on=true;this.pos.copy(p);this.yaw=yaw;this.pitch=pitch;this.stop()}
   /** Metres above the ground. */ get up(){return this.pos.y-Math.max(0,this.height(this.pos.x,this.pos.z))}
   update(dt:number){
     const input=this.input,{dx,dy,wheel}=input.drain(),k=input.keys;

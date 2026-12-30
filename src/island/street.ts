@@ -1,13 +1,22 @@
 import {bridgeDoor,canopyEdge,crossingSide,liftTower} from './coveredBridge';
+import {dairyFarmKerbs} from './bukitTimahHikes';
+import {heritageKerbs} from './punggolHeritage';
+import {punggolKerbs,punggolLamp} from './punggolConnector';
+import {rifleRangeKerbs} from './rifleRangeUnderpass';
+import {chantekKerbs} from './chantekUnderpass';
+import {tampinesSpans} from './tampinesGreen';
+import {bukitTimahGone,bukitTimahOpen,bukitTimahPlain,bukitTimahBridge,bukitTimahBridges,bukitTimahGaps,bukitTimahStairs} from './bukitTimahStairs';
 import {ordApron} from './ord';
 import {canopyDeck,portsdownDecks,wholeSpan} from './landings';
 import {floatingPlatform} from './docks';
+import {sengkangPath} from './sengkangPark';
+import {jurongTrail} from './jurongTownHallBridge';
 import {deckPaint,groundPaint,type Stroke} from './deckpaint';
 import {nearY,type RoadDeck} from '../core/roads';
 import {surface} from './terrain';
 import * as T from 'three';
 import type {Pt,RegionData,Road} from '../core/types';import type {Ground} from '../core/ground';import type {World} from '../core/world';import type {Batcher} from '../core/batch';import type {RawTile} from './format';import type {RoadMask} from './roadmask';
-import {ring} from './format';import {legs,lieUnder,slope} from '../kit/estate';import {along,area,box,clamp,dir,dist,inPoly,inRing,lineLength,offsetLine,segDist} from '../core/geo';import {Pen,frame,type V} from './pen';import {HEAD,bays} from './lanes';import {gantries} from './gantry';import {lowKey,opened} from './entries';import {Kerbs} from './keep';import {Wear} from './wear';import {signPosts,words,type Signs} from './signs';
+import {ring} from './format';import {legs,lieUnder,slope} from '../kit/estate';import {PolyIndex,along,area,box,clamp,dir,dist,inPoly,inRing,lineLength,offsetLine,segDist} from '../core/geo';import {Pen,frame,type V} from './pen';import {HEAD,bays} from './lanes';import {gantries} from './gantry';import {lowKey,opened} from './entries';import {Kerbs} from './keep';import {Wear} from './wear';import {signPosts,words,type Signs} from './signs';
 /* Streets from the Land Transport Authority's survey: every line, kerb and post stands where it stands in life. Sizes and colours follow
    docs/island-data.md and dated photos. Pieces are written as plain triangles, because a tile can hold ten thousand of them. */
 const paint=new T.MeshStandardMaterial({vertexColors:true,roughness:.75});paint.name='roadpaint';
@@ -30,6 +39,11 @@ export class RoadGrid{private c=new Map<number,number[]>();private s:{a:Pt;e:Pt;
   /** Whether `f` holds for the nearest point of any road within `max`. */
   some(x:number,z:number,max:number,f:(x:number,z:number)=>boolean){const by=new Map<Road,[number,number,number]>();for(const n of this.c.get(Math.floor(x/20)*4096+Math.floor(z/20))??[]){const{a,e,r}=this.s[n],dx=e[0]-a[0],dz=e[1]-a[1],u=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz),0,1),X=a[0]+dx*u,Z=a[1]+dz*u,d=(X-x)**2+(Z-z)**2,o=by.get(r);if(d<max*max&&(!o||d<o[0]))by.set(r,[d,X,Z])}for(const o of by.values())if(f(o[1],o[2]))return true;return false}
   near(x:number,z:number,max=20){let D=max*max,o:{r:Road;x:number;z:number;h:number;d:number}|null=null;for(const n of this.c.get(Math.floor(x/20)*4096+Math.floor(z/20))??[]){const{a,e,r}=this.s[n],dx=e[0]-a[0],dz=e[1]-a[1],u=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz),0,1),px=a[0]+dx*u,pz=a[1]+dz*u,d=(px-x)**2+(pz-z)**2;if(d<D){D=d;o={r,x:px,z:pz,h:Math.atan2(dx,-dz),d:0}}}if(o)o.d=Math.sqrt(D);return o}}
+/** Retaining walls whose first span, from the tile's edge, stays out. Tile, then the first point in decimetres. */
+const SEAM_WALLS=new Set([
+  '-18,-13,5120,3522', // Over the covered part of the Jalan Anak Bukit underpass: it would cross Jalan Jurong Kechil and a cycleway.
+  '-24,-13,5120,4573'  // Beside the Coast-to-Coast Trail at Toh Guan Road: 104 m in one straight piece, 4 m above the dip.
+]);
 function portsdownEdges(t:RawTile){
   const ways=new Map();
   // The east path runs below both slip roads. Their surveyed barriers split
@@ -71,6 +85,7 @@ export function furnish(t:RawTile,d:RegionData,g:Ground,m:RoadMask,w:World,b:Bat
     t={...t,rail:opened(t.rail,new Map(),mouth),guard:opened(t.guard,new Map(),mouth)}
   }
   if(t.i===-14&&(t.j===-1||t.j===-2))t=portsdownEdges(t);
+  t=chantekKerbs(rifleRangeKerbs(punggolKerbs(heritageKerbs(dairyFarmKerbs(t)))));
   // Paint and kerbs lie on the ground as it is drawn. Outside the tile, where no triangle of ours reaches, the true height does.
   const y=surface(g);
   const walk=t.i===1&&t.j===-8&&d.roads.some(r=>r.id==='w198571180')?whampoa(pen,w,y):y;
@@ -179,7 +194,14 @@ export function furnish(t:RawTile,d:RegionData,g:Ground,m:RoadMask,w:World,b:Bat
       howSunWall(pen,w,y,p,t.j===-14?512:0);
       continue
     }
-    for(let i=1;i<p.length;i++){const a=p[i-1],e=p[i],l=dist(a,e);if(l<.1||!inside(a[0],a[1]))continue;pen.beam([a[0],y(...a)+1.6,a[1]],[e[0],y(...e)+1.6,e[1]],.3,2.4)}}
+    // Like the rails, a span that enters from the east or south starts on the excluded edge.
+    const skip=SEAM_WALLS.has([t.i,t.j,q[0],q[1]].join());
+    for(let i=1;i<p.length;i++){
+      const a=p[i-1],e=p[i];
+      if(dist(a,e)<.1||skip&&i===1||!inside((a[0]+e[0])/2,(a[1]+e[1])/2))continue;
+      pen.beam([a[0],y(...a)+1.6,a[1]],[e[0],y(...e)+1.6,e[1]],.3,2.4)
+    }
+  }
   gantries(t.i,t.j,pen,y,m,w,(x,z)=>{const q=cars.near(x,z,14);return q?.r.oneway?q.h:undefined});
   if(t.i===-14&&t.j===-1&&d.roads.some(r=>r.id==='w730933289'))portsdownSteps(pen,w,y);
   bridges(t,d,pen,y,m,w,b,out.shrubs,out.faces);viaducts(t,pen,y,w,m);pen.flush(b);return out}
@@ -480,16 +502,10 @@ function thin(p:Pt[]){const o=[p[0]];for(let i=1;i<p.length-1;i++){const a=o[o.l
 /** Lines cut and nudged so that no part of them stands in a road. */
 function offRoad(m:RoadMask,lines:Pt[][]){const out:Pt[][]=[];for(const l of lines){if(!along(l,1,.05).some(a=>m.road(a.x,a.z))){out.push(l);continue}let run:Pt[]=[];for(const a of[...along(l,1),{x:l[l.length-1][0],z:l[l.length-1][1]}]){const q=settle(m,a.x,a.z);if(q)run.push(q);else{if(run.length>2)out.push(run);run=[]}}if(run.length>2)out.push(run)}return out.map(thin)}
 /** Railings open wherever a mapped footpath goes through them. */
-const bankGates=new Set(['w546939880','w896423143','w1560426526','w1144244115','w1466144247','w992715607','w899817350']);
+const bankGates=new Set(['w546939880','w896423143','w1560426526','w1144244115','w1466144247','w992715607','w899817350','w753475089']);
 function gates(t:RawTile,lines:Pt[][],bank=false){
   const F=(t.r??[]).filter(r=>/^(footway|cycleway|path|steps|pedestrian)$/.test(r.k)&&
     (!r.br||bank&&bankGates.has(r.id))&&!r.tn).map(r=>ring(r.p)).filter(p=>p.length>1),out:Pt[][]=[],G=1.5;
-  // At Nanyang Polytechnic the covered walk meets grade inside the fence.
-  // The corridor crosses a third railing farther south.
-  if(bank&&t.i===-2&&t.j===-20)for(const r of t.r??[]){
-    if(r.id==='w493383061')F.push(ring(r.p.slice(-6)));
-    if(r.id==='w492490974')F.push(ring(r.p))
-  }
   for(const p of lines){const cuts:number[]=[];let d=0;const X0=Math.min(...p.map(q=>q[0])),X1=Math.max(...p.map(q=>q[0])),Z0=Math.min(...p.map(q=>q[1])),Z1=Math.max(...p.map(q=>q[1]));const near=F.filter(f=>f.some((a,i)=>{const b=f[i+1];return b&&Math.max(a[0],b[0])>=X0&&Math.min(a[0],b[0])<=X1&&Math.max(a[1],b[1])>=Z0&&Math.min(a[1],b[1])<=Z1}));if(!near.length){out.push(p);continue}
     for(let i=1;i<p.length;i++){const a=p[i-1],b=p[i],l=dist(a,b),rx=b[0]-a[0],rz=b[1]-a[1];for(const f of near)for(let k=1;k<f.length;k++){const c=f[k-1],sx=f[k][0]-c[0],sz=f[k][1]-c[1],D=rx*sz-rz*sx;if(Math.abs(D)<1e-6||Math.abs(D)<.35*l*Math.hypot(sx,sz))continue;const u=((c[0]-a[0])*sz-(c[1]-a[1])*sx)/D,v=((c[0]-a[0])*rz-(c[1]-a[1])*rx)/D;if(u>=0&&u<=1&&v>=0&&v<=1)cuts.push(d+u*l)}d+=l}
     if(!cuts.length){out.push(p);continue}const open=(q:number)=>cuts.some(c=>Math.abs(c-q)<G-1e-3),marks=[...new Set([0,d,...cuts.flatMap(c=>[c-G,c+G])])].filter(q=>q>=0&&q<=d).sort((a,b)=>a-b);const at=(q:number):Pt=>{let e=0;for(let i=1;i<p.length;i++){const l=dist(p[i-1],p[i]);if(e+l>=q||i===p.length-1){const k=l?clamp((q-e)/l,0,1):0;return[p[i-1][0]+(p[i][0]-p[i-1][0])*k,p[i-1][1]+(p[i][1]-p[i-1][1])*k]}e+=l}return p[0]};
@@ -607,7 +623,13 @@ function rails(t:RawTile,pen:Pen,y:H,w:World,m:RoadMask){
     if(p.at(-2)?.[0]===459.3&&p.at(-2)?.[1]===368.9&&Math.abs(p.at(-1)![0]-454.3)<.05)
       p[p.length-1]=[454.345,371.016]
   }
-  for(const p of R){pen.use('metal',GREEN);for(let i=1;i<p.length;i++){const a=p[i-1],e=p[i];if(!inside(a[0],a[1]))continue;const ya=y(...a),yb=y(...e);pen.bar([a[0],ya+1.05,a[1]],[e[0],yb+1.05,e[1]],.03,.03,5);pen.bar([a[0],ya+.16,a[1]],[e[0],yb+.16,e[1]],.018,.018,4);w.addWall(a,e,Math.min(ya,yb)-1,Math.max(ya,yb)+1.05,false)}
+  // The survey clips railings before rounding to decimetres. A run can
+  // begin on the east or south edge, or even round onto it in full.
+  // Keep a run starting inside too, if a kerb moved its other end out.
+  for(const p of R){pen.use('metal',GREEN);for(let i=1;i<p.length;i++){
+    const a=p[i-1],e=p[i],x=(a[0]+e[0])/2,z=(a[1]+e[1])/2;
+    if(!inside(a[0],a[1])&&(x<0||z<0||x>512||z>512))continue;
+    const ya=y(...a),yb=y(...e);pen.bar([a[0],ya+1.05,a[1]],[e[0],yb+1.05,e[1]],.03,.03,5);pen.bar([a[0],ya+.16,a[1]],[e[0],yb+.16,e[1]],.018,.018,4);w.addWall(a,e,Math.min(ya,yb)-1,Math.max(ya,yb)+1.05,false)}
     for(const s of along(p,2,.05))if(inside(s.x,s.z))pen.bar([s.x,y(s.x,s.z)-.05,s.z],[s.x,y(s.x,s.z)+1.05,s.z],.03,.03,4);pen.use(rod,GREEN,false);for(const s of along(p,gap,gap/2)){const Y=y(s.x,s.z);pen.bar([s.x,Y+.16,s.z],[s.x,Y+1.03,s.z],0,0,3)}}
   // Steel crash barrier: a folded beam on posts.
   // Follow steep banks at post spacing. Each collider takes the height
@@ -666,6 +688,14 @@ let HEADS:number[]=[];
 const LOW=new WeakMap<RawTile,(x:number,z:number)=>boolean>();
 export function warmLamps(t:RawTile){let f=LOW.get(t);if(f)return f;const c=new Map<number,[number,number]>(),k=(x:number,z:number)=>Math.floor(x/40)*4096+Math.floor(z/40);for(const b of t.b??[]){if(!b.p?.length)continue;const low=/^(landed|bungalow)/.test(b.f??''),q=k(b.p[0]/10,b.p[1]/10),n=c.get(q)??c.set(q,[0,0]).get(q)!;/* One block of flats is as much of a street as three houses. */n[low?0:1]+=low?1:/hdb|condo|shop|office|mall/.test(b.f??'')?3:.5}
   LOW.set(t,f=(x,z)=>{let a=0,o=0;for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){const n=c.get(k(x+i*40,z+j*40));if(n){a+=n[0];o+=n[1]}}return a>2&&a>o});return f}
+/** Is this spot in the way of somebody on a path? A walker is .64 m across and the post .2. */
+export function lampRoom(d:Pick<RegionData,'roads'>){
+  const paths=d.roads.filter(r=>/^(footway|cycleway|path|pedestrian|steps|track)$/.test(r.cls)&&!r.tunnel&&!r.bridge).flatMap(r=>r.pts.slice(1).map((b,k)=>{
+    const a=r.pts[k],w=.42;
+    return{a,b,w,poly:[[Math.min(a[0],b[0])-w,Math.min(a[1],b[1])-w],[Math.max(a[0],b[0])+w,Math.max(a[1],b[1])+w]] as Pt[]}
+  })),index=new PolyIndex(paths,16);
+  return (x:number,z:number)=>index.near(x,z).some(q=>segDist(x,z,q.a,q.b)<q.w)
+}
 /** Lamps LTA's survey does not have, because others own them: along the paths of parks and estates and the drives between the blocks, in open car parks and
     bus interchanges. NParks lights the paths of its parks from 7 pm to 7 am, nature areas left dark (nparks.gov.sg/visit/parks, 'Lighting hours'). Each keeps
     its distance from every other lamp, `have` among them (x, z in metres). Four numbers each: x and z in decimetres, 0 for a white path lamp, 1 for a warm
@@ -678,6 +708,7 @@ export function ownLamps(t:RawTile,d:RegionData,have:number[],buses:number[]=[],
   // Bus yards: 10 m masts along the edge, clear of the ways in, then between the bays wherever the middle is still dark.
   for(const y of yards){if(Math.abs(area(y))<900)continue;const ways=d.roads.filter(r=>!r.tunnel&&!/foot|cycle|path|pedestrian|steps|track|corridor/.test(r.cls)),k=area(y)>0?1:-1;for(const a of along([...y,y[0]],4,2)){const[c,s]=dir(a.h+Math.PI/2),x=a.x-c*k*.9,z=a.z-s*k*.9;if(x<3||z<3||x>509||z>509||!inPoly(x,z,y)||ways.some(r=>r.pts.some((p,i)=>i>0&&segDist(x,z,r.pts[i-1],p)<(r.width||6)/2+.7)))continue;post(x,z,a.h+Math.PI/2,3)}}
  for(const a of lots)bays(a,d,(x,z,h)=>post(x+Math.cos(h)*1.25-Math.sin(h)*2.55,z+Math.sin(h)*1.25+Math.cos(h)*2.55,h));for(let i=0;i<buses.length;i+=4){const h=buses[i+2]*Math.PI/180;for(const[u,v]of[[1.9,-6.9],[-1.9,-6.9],[1.9,6.9]])post(buses[i]/10+Math.cos(h)*u+Math.sin(h)*v,buses[i+1]/10+Math.sin(h)*u-Math.cos(h)*v,h,3)}
+  const crossed=lampRoom(d);
   if(park.length||home.length)for(const r of t.r??[]){const drive=r.k==='service';if(!drive&&!/^(footway|cycleway|pedestrian)$/.test(r.k)||r.tn||r.br)continue;for(const a of along(ring(r.p),6,10)){
     // The lower paths pass directly below two elevated forks. Set the
     // Sensoryscape light farther back and the Thomson light across the path.
@@ -686,7 +717,14 @@ export function ownLamps(t:RawTile,d:RegionData,have:number[],buses:number[]=[],
     let e=(r.w??(drive?5:2.5))/2+(drive?.9:.45);
     if(t.i===-9&&t.j===6&&r.id==='w1162545215'&&a.d===100)e=3.3;
     if(t.i===-6&&t.j===-18&&r.id==='w585614288'&&a.d===10)e=-e;
-    const x=a.x+c*e,z=a.z+s*e;
+    // This path leaves Punggol Point Walk at a shallow angle, so its first lamp goes on the seaward side.
+    if(t.i===11&&t.j===-30&&r.id==='w374843003'&&a.d===10)e=-e;
+    let x=a.x+c*e,z=a.z+s*e;
+    // Beside this stretch can be the middle of the next one. Then the lamp goes on the other side, or nowhere.
+    if(crossed(x,z)){
+      x=a.x-c*e;z=a.z-s*e;
+      if(crossed(x,z))continue
+    }
     if(!inside(x,z)||!free(x,z,22))continue;
     const P=park.some(q=>inPoly(x,z,q));
     if(!P&&!home.some(q=>inPoly(x,z,q))||dark.some(q=>inPoly(x,z,q))||built(x,z))continue;
@@ -695,7 +733,7 @@ export function ownLamps(t:RawTile,d:RegionData,have:number[],buses:number[]=[],
 function column(pen:Pen,x:number,Y:number,z:number,h:number,H:number,arm:number,two:boolean,warm=false){pen.use('metal',GAL);pen.pole(x,Y-.1,z,1.2,.12,.115,8);pen.bar([x,Y+1.1,z],[x,Y+H-.4,z],.095,.05,7);const f=frame(x,Y,z,h);pen.box(...f(0,.45,.115),.13,.42,.02,h);
     for(const e of two?[1,-1]:[1]){pen.bar(f(0,H-.45,0),f(0,H-.08,.45*e),.045,.042,5);pen.bar(f(0,H-.08,.45*e),f(0,H,arm*e),.042,.035,5);const a=f(0,H-.03,(arm+.36)*e);pen.box(a[0],a[1],a[2],.27,.07,.78,h);pen.use('emissive',warm?0xffd9a4:0xfff4e4,false);const u=f(0,H-.04,(arm+.4)*e);const g=frame(u[0],u[1],u[2],h);pen.quad(g(-.1,0,-.27),g(-.1,0,.27),g(.1,0,.27),g(.1,0,-.27));HEADS.push(u[0],u[1]-.06,u[2],warm?1:0);pen.use('metal',GAL)}return f}
 /** Slim posts, 4.2 m, with a round flat lamp on top, along the paths. In car parks, 7 m columns with a head over the aisle on either side. */
-function ownPosts(t:RawTile,pen:Pen,y:H,m:RoadMask,w:World){const L=(t as any).own as number[]|undefined??[];for(let n=0;n<L.length;n+=4){const x=L[n]/10,z=L[n+1]/10,Y=y(x,z);if(L[n+2]>1){const H=L[n+2]===3?10:7;column(pen,x,Y,z,L[n+3]/1000,H,.75,true);w.addPost(x,z,.14,Y-1,Y+H);continue}if(m.road(x,z)||m.road(x+.4,z)||m.road(x-.4,z)||m.road(x,z+.4)||m.road(x,z-.4))continue;pen.use('metal',0x5c6162);pen.pole(x,Y-.1,z,.5,.085,.08,8);pen.bar([x,Y+.4,z],[x,Y+4.1,z],.05,.04,6);pen.pole(x,Y+4.2,z,.07,.24,.20,10);
+function ownPosts(t:RawTile,pen:Pen,y:H,m:RoadMask,w:World){const L=(t as any).own as number[]|undefined??[];for(let n=0;n<L.length;n+=4){const x=L[n]/10,z=L[n+1]/10,Y=y(x,z);if(L[n+2]>1){const H=L[n+2]===3?10:7;column(pen,x,Y,z,L[n+3]/1000,H,.75,true);w.addPost(x,z,.14,Y-1,Y+H);continue}if(!punggolLamp(t.i,t.j,x,z)||m.road(x,z)||m.road(x+.4,z)||m.road(x-.4,z)||m.road(x,z+.4)||m.road(x,z-.4))continue;pen.use('metal',0x5c6162);pen.pole(x,Y-.1,z,.5,.085,.08,8);pen.bar([x,Y+.4,z],[x,Y+4.1,z],.05,.04,6);pen.pole(x,Y+4.2,z,.07,.24,.20,10);
     pen.use('emissive',L[n+2]?0xffd9a4:0xfff4e4,false);const P=(k:number):V=>{const[a,b]=dir(k*Math.PI/4);return[x+a*.19,Y+4.19-k%2*.002,z+b*.19]};pen.quad(P(0),P(2),P(4),P(6));pen.quad(P(1),P(3),P(5),P(7));HEADS.push(x,Y+4.1,z,L[n+2]);w.addPost(x,z,.1,Y-1,Y+4.2)}}
 // LTA clips paths at the tile boundary. Include adjoining segments within
 // reach of lamp furniture in this tile's decimetres, without extending the paint.
@@ -766,7 +804,12 @@ function crossings(t:RawTile,pen:Pen,y:H,m:RoadMask,w:World,cars:RoadGrid,out:St
     // Black and white posts with amber globes at both ends.
     for(const[e,q]of[[p[0],p[p.length-1]],[p[p.length-1],p[0]]] as [Pt,Pt][]){const l=dist(e,q)||1,x=e[0]+(e[0]-q[0])/l*.7-(q[1]-e[1])/l*1.9,z=e[1]+(e[1]-q[1])/l*.7+(q[0]-e[0])/l*1.9;if(m.road(x,z))continue;const Y=y(x,z);for(let k=0;k<6;k++){pen.use('plastic',k&1?0xe5e4de:BLACK);pen.pole(x,Y+k*.42,z,.42,.055,.055,8)}pen.use('emissive',0xf08a1a,false);for(let k=0;k<6;k++){const a=k/6*Math.PI,b=(k+1)/6*Math.PI;pen.bar([x,Y+2.68-Math.cos(a)*.15,z],[x,Y+2.68-Math.cos(b)*.15,z],Math.max(.02,Math.sin(a)*.15),Math.max(.02,Math.sin(b)*.15),12)}w.addPost(x,z,.1,Y-1,Y+2.8);
       // A litter bin by one end in two, a stride back from the road.
-      const bx=x+(e[0]-q[0])/l*1.1,bz=z+(e[1]-q[1])/l*1.1;if(stoneHash(bx,bz)<.5&&inside(bx,bz)&&!m.road(bx,bz))bin(pen,bx,y(bx,bz),bz,Math.atan2(q[0]-e[0],-(q[1]-e[1])),w)}}
+      const bx=x+(e[0]-q[0])/l*1.1,bz=z+(e[1]-q[1])/l*1.1;
+      // The Seletar West connector runs right up to this crossing.
+      if(t.i===0&&t.j===-27&&Math.hypot(bx-417.5,bz-399)<1)continue;
+      // At Seah Street and North Bridge Road it would close the gap between the beacon and the bollards.
+      if(t.i===-1&&t.j===-3&&Math.hypot(bx-317,bz-264.9)<1)continue;
+      if(stoneHash(bx,bz)<.5&&inside(bx,bz)&&!m.road(bx,bz))bin(pen,bx,y(bx,bz),bz,Math.atan2(q[0]-e[0],-(q[1]-e[1])),w)}}
   for(const p of stops){const c=mid(p);let best=10,to:Pt|null=null;for(const q of dots)for(const e of along(q,1)){const D=Math.hypot(e.x-c[0],e.z-c[1]);if(D<best){best=D;to=[e.x,e.z]}}if(!to)continue;const nr=cars.near(...c,14);if(!nr||Math.abs(Math.cos(Math.atan2(p[p.length-1][0]-p[0][0],-(p[p.length-1][1]-p[0][1]))-nr.h))>.6)continue;const a=p[0],e=p[p.length-1],l=dist(a,e);let nx=-(e[1]-a[1])/l,nz=(e[0]-a[0])/l;if((to[0]-c[0])*nx+(to[1]-c[1])*nz<0){nx=-nx;nz=-nz}const h=Math.atan2(nx,-nz),[rx,rz]=dir(h+Math.PI/2),lf=(a[0]-c[0])*rx+(a[1]-c[1])*rz<0?a:e,rt=lf===a?e:a;
     const near=nr;const put=(P:Pt,s:number,arm:number)=>{let x=P[0]+nx*.9,z=P[1]+nz*.9,k=0;for(;k<9&&m.road(x,z);k++){x+=rx*s*.3;z+=rz*s*.3}if(k>=9)return;x+=rx*s*.55;z+=rz*s*.55;if(m.road(x,z)||!inside(x,z))return;signal(pen,x,y(x,z),z,h,arm*-s,out.signals,h);w.addPost(x,z,.13,y(x,z)-1,y(x,z)+4)};
     put(lf,-1,l>6?Math.min(5.5,l*.55):0);if(l>6)put(rt,1,0);
@@ -774,10 +817,16 @@ function crossings(t:RawTile,pen:Pen,y:H,m:RoadMask,w:World,cars:RoadGrid,out:St
     if(t.i===-30&&t.j===-13&&Math.hypot(lf[0]-372,lf[1]-276)<5)continue;
     // At the Siglap connector this corner is the entrance to the footbridge.
     if(t.i===13&&t.j===-5&&Math.hypot(lf[0]-290,lf[1]-62)<4)continue;
+    // Here the park connector passes between the signal and a railing. The junction goes without its cabinets.
+    if(t.i===1&&t.j===-21&&Math.hypot(lf[0]-300.4,lf[1]-462.6)<4){boxes.add(Math.round(c[0]/40)*4096+Math.round(c[1]/40));continue}
+    // On Bidadari Park Drive the park connector runs along this corner, 60 cm from where the controller would stand.
+    if(t.i===3&&t.j===-12&&Math.hypot(lf[0]-273.8,lf[1]-474.3)<1){boxes.add(Math.round(c[0]/40)*4096+Math.round(c[1]/40));continue}
+    // On Balestier Road the footway runs straight through this corner. The cabinets and the street name stand further back, on the forecourt.
+    const back=t.i===-1&&t.j===-8&&Math.hypot(lf[0]-180.3,lf[1]-98.1)<4?1:0;
     // The junction's controller in a grey cabinet, with a smaller one for power beside it, on the corner behind the first signal.
-    {const key=Math.round(c[0]/40)*4096+Math.round(c[1]/40);if(!boxes.has(key)){let x=lf[0]+nx*.9-rx*2.4,z=lf[1]+nz*.9-rz*2.4,k=0;for(;k<12&&m.road(x,z);k++){x+=nx*.4;z+=nz*.4}if(k<12&&inside(x,z)&&!m.road(x,z)&&!m.road(x-nx*.8,z-nz*.8)){boxes.add(key);const Y=y(x,z);pen.use('metal',0x8e948d);pen.box(x,Y,z,1.05,1.45,.55,h);pen.tint(0x7b8179);pen.box(x,Y+1.45,z,1.12,.06,.62,h);const o=frame(x,Y,z,h)(.95,0,0);pen.tint(0x6f7a6e);pen.box(o[0],Y,o[2],.6,1.05,.45,h);pen.use('concrete',0x9d998f,false);pen.box(x,Y-.08,z,1.9,.1,.8,h);w.addPost(x,z,.7,Y-1,Y+1.5)}}}
+    {const key=Math.round(c[0]/40)*4096+Math.round(c[1]/40);if(!boxes.has(key)){let x=lf[0]+nx*.9-rx*(2.4+3.6*back),z=lf[1]+nz*.9-rz*(2.4+3.6*back),k=0;for(;k<12&&m.road(x,z);k++){x+=nx*.4;z+=nz*.4}if(k<12&&inside(x,z)&&!m.road(x,z)&&!m.road(x-nx*.8,z-nz*.8)){boxes.add(key);const Y=y(x,z);pen.use('metal',0x8e948d);pen.box(x,Y,z,1.05,1.45,.55,h);pen.tint(0x7b8179);pen.box(x,Y+1.45,z,1.12,.06,.62,h);const o=frame(x,Y,z,h)(.95,0,0);pen.tint(0x6f7a6e);pen.box(o[0],Y,o[2],.6,1.05,.45,h);pen.use('concrete',0x9d998f,false);pen.box(x,Y-.08,z,1.9,.1,.8,h);w.addPost(x,z,.7,Y-1,Y+1.5)}}}
     if(near?.r.name&&l>3){
-      const u=lf[0]-rx*1.9+nx*2.2,v=lf[1]-rz*1.9+nz*2.2;
+      const u=lf[0]-rx*(1.9+1.2*back)+nx*2.2,v=lf[1]-rz*(1.9+1.2*back)+nz*2.2;
       const p=!m.road(u,v)&&inside(u,v)&&post(m,u,v);
       if(p){const [x,z]=p,Y=y(x,z);plate(pen,out,x,Y,z,near.h,near.r.name);w.addPost(x,z,.08,Y-1,Y+2.8)}
     }
@@ -943,7 +992,9 @@ function busStops(t:RawTile,d:RegionData,pen:Pen,y:H,m:RoadMask,w:World,cars:Roa
     // The return stair on Holland Road occupies the usual end of this stop.
     const holland=t.i===-14&&t.j===-6&&M[n]===3278&&M[n+1]===244;
     const flag=holland?5.3:-5.3;
-    a=P(holland?4.75:-4.75,0,-.75);if(!m.road(a[0],a[2]))bin(pen,a[0],holland||bukit?y(a[0],a[2]):a[1],a[2],h,w);
+    // At Kranji station the usual end is the foot of the covered stair.
+    const kranji=t.i===-21&&t.j===-31&&M[n]===1835&&M[n+1]===3765;
+    a=P(holland||kranji?4.75:-4.75,0,-.75);if(!m.road(a[0],a[2]))bin(pen,a[0],holland||bukit?y(a[0],a[2]):a[1],a[2],h,w);
     // The pole with the stop's flag, by the kerb.
     a=P(flag,0,1.9);
     const footing=holland||bukit?y(a[0],a[2]):Y;
@@ -963,10 +1014,46 @@ function bridgeOutline(t:RawTile,p:Pt[]){
   return p
 }
 const keppelNorthPavement='w245280556';
+/** A footpath along a road bridge can be low over its own approach. Raising the
+    entire path there stacks a second overpass on the shared crossing. Compare
+    in three dimensions so a path below a flyover still gets its own deck. */
+function besideRoad(r:Road,roads:Road[]){
+  const ys=r.y;
+  if(!ys)return false;
+  const split=!inside(...r.pts[0])||!inside(...r.pts[r.pts.length-1]);
+  return roads.some(road=>{
+    if(!road.bridge||!road.y||!CAR.test(road.cls))return false;
+    const edge=road.width/2+6; // footway, verge and the offset of the mapped centreline
+    let matches=0,close=0;
+    for(let i=0;i<r.pts.length;i++){
+      const [x,z]=r.pts[i],a=r.pts[Math.max(0,i-1)],b=r.pts[Math.min(r.pts.length-1,i+1)];
+      const u=b[0]-a[0],v=b[1]-a[1];
+      let gap=Infinity;
+      for(let j=1;j<road.pts.length;j++){
+        const c=road.pts[j-1],e=road.pts[j],dx=e[0]-c[0],dz=e[1]-c[1],len=dx*dx+dz*dz;
+        // Running within about 30 degrees of the traffic for most of the span.
+        if(!len||(u*dx+v*dz)**2<.75*(u*u+v*v)*len)continue;
+        const t=clamp(((x-c[0])*dx+(z-c[1])*dz)/len,0,1);
+        if((x-c[0]-dx*t)**2+(z-c[1]-dz*t)**2>=edge*edge)continue;
+        const h=road.y[j-1]+t*(road.y[j]-road.y[j-1]);
+        gap=Math.min(gap,Math.abs(ys[i]-h));
+        if(gap<2)break
+      }
+      if(gap<2)matches++;
+      if(gap<3.5)close++
+    }
+    // A tile can hold only the short overlap with the road, e.g. Mandai
+    // over the SLE. On the ECP the clipped end follows the road for its
+    // entire length but the two sampled grades diverge by up to 3.4 m.
+    return matches>=r.pts.length*.15||split&&close===r.pts.length
+  })
+}
 /** Footbridges of the map that the survey also has are left out: its shape is better. Those the map puts too low over a road are built as
-    proper overhead bridges instead. Returns what buildRoads should skip, and adds the rebuilt ones to `t.over`. */
-export function footbridges(t:RawTile,d:RegionData,g:Ground,m:RoadMask){const real=(t.over??[]).filter(q=>!(q as any).made).map(q=>bridgeOutline(t,ring(q.p))),skip:string[]=[],foot=d.roads.filter(r=>r.bridge&&r.pts.length>1&&/^(footway|path|steps|pedestrian|cycleway)$/.test(r.cls)),low:Road[]=[];
+    proper overhead bridges instead. Never write the replacements into the cached survey. A tile can be built again in any order. */
+export function footbridges(t:RawTile,d:RegionData,g:Ground,m:RoadMask,owned:ReadonlySet<string>){
+  const real=(t.over??[]).map(q=>bridgeOutline(t,ring(q.p))),skip:string[]=[],foot=d.roads.filter(r=>r.bridge&&r.pts.length>1&&/^(footway|path|steps|pedestrian|cycleway)$/.test(r.cls)),low:Road[]=[];
   for(const r of foot){
+    if(owned.has(r.id))continue;
     // The west connector crosses the river beside Yuan Ching Road.
     if(t.i===-30&&t.j===-13&&r.id==='w992399015')continue;
     // The covered pavement runs beside Kallang Road at deck level.
@@ -976,25 +1063,30 @@ export function footbridges(t:RawTile,d:RegionData,g:Ground,m:RoadMask){const re
     if(t.i===-33&&(t.j===-13||t.j===-12)&&jurongPointWays.has(r.id)){skip.push(r.id);continue}
     const owner=wholeSpan(r.id,t.i,t.j);
     if(owner!==undefined){if(!owner)skip.push(r.id);continue}
+    // The mapped stair of Thomson Road's bridge rose 1 m, to nothing, across the Lornie Park Connector. thomsonStairs builds it.
+    if(t.i===-6&&(t.j===-13||t.j===-12)&&r.id==='w314516371'){skip.push(r.id);continue}
     if(t.i===-14&&t.j===-6&&r.id==='w1183637951'&&real.some(p=>p.length===21&&inPoly(321,39,p))){skip.push(r.id);continue}
     if(t.i===-5&&t.j===-19&&amkWays.has(r.id)){skip.push(r.id);continue}
     if(t.i===1&&t.j===-8&&r.id==='w198571180'){skip.push(r.id);continue}
     if(t.j===-7&&(t.i===7||t.i===8)&&r.id==='w395801752'){skip.push(r.id);continue}
     if(t.i===-14&&(t.j===-1||t.j===-2)&&portsdownDecks.has(r.id))continue;
     if(t.i===-9&&t.j===4&&r.id===keppelNorthPavement)continue;
+    if(t.i===19&&t.j===-17&&tampinesSpans.has(r.id))continue;
     // These sidewalks run alongside the bridge at road level.
     if(t.i===19&&t.j===-13&&(r.id==='w896383335'||r.id==='w896383792'))continue;
     if(t.i===-33&&t.j===-10&&(r.id==='w766639833'||r.id==='w905298949'))continue;
     let n=0,k=0,own=0,near=false,under=false;for(const a of along(r.pts,2,.5)){n++;if(inside(a.x,a.z))own++;if(real.some(p=>inPoly(a.x,a.z,p)||p.some((q,i)=>segDist(a.x,a.z,q,p[(i+1)%p.length])<2.5)))k++;if(!near&&real.some(p=>p.some(q=>Math.hypot(q[0]-a.x,q[1]-a.z)<18)))near=true;if(r.y&&m.road(a.x,a.z)&&nearest(r,a.x,a.z)-g.height(a.x,a.z)<4)under=true}
     // The next tile holds the rest of it, and the survey's outline too: a stub drawn from here would hang at the wrong height.
-    if(own<n*.5)skip.push(r.id);else if(k>n*.35||under&&near)skip.push(r.id);else if(under){skip.push(r.id);low.push(r)}}
+    if(own<n*.5)skip.push(r.id);else if(k>n*.35||under&&near)skip.push(r.id);else if(under&&!besideRoad(r,d.roads)){skip.push(r.id);low.push(r)}}
   // At Clementi Road the survey replaces both arms of the mapped
   // overpass. Its detached 3 m spur would float over the grass median.
   if(t.i===-18&&t.j===-10&&skip.includes('w596752762')&&skip.includes('w1482128927'))
     skip.push('w1482128926');
-  const ends=foot.flatMap(r=>[r.pts[0],r.pts[r.pts.length-1]]);t.over=(t.over??[]).filter(q=>!(q as any).made);
-  for(const r of low){const w=clamp(r.width||2.6,2.4,4)/2,a=offsetLine(r.pts,-w),b=offsetLine(r.pts,w).reverse(),mid=r.pts[r.pts.length>>1];if(!inside(...mid))continue;const open=(p:Pt)=>ends.filter(e=>dist(e,p)<2).length<2;t.over.push({p:[...a,...b].flatMap(q=>[q[0]*10,q[1]*10]),h:5.2,made:1,s:0,ends:[open(r.pts[0]),open(r.pts[r.pts.length-1])],line:r.pts} as any)}
-  return skip}
+  const ends=foot.flatMap(r=>[r.pts[0],r.pts[r.pts.length-1]]);
+  const extra:NonNullable<RawTile['over']>=[];
+  for(const r of low){const w=clamp(r.width||2.6,2.4,4)/2,a=offsetLine(r.pts,-w),b=offsetLine(r.pts,w).reverse(),mid=r.pts[r.pts.length>>1];if(!inside(...mid))continue;const open=(p:Pt)=>ends.filter(e=>dist(e,p)<2).length<2;extra.push({p:[...a,...b].flatMap(q=>[q[0]*10,q[1]*10]),h:5.2,s:0,ends:[open(r.pts[0]),open(r.pts[r.pts.length-1])],line:r.pts})}
+  return {skip,extra}
+}
 const nearest=(r:Road,x:number,z:number)=>{let b=1e9,y=0;for(let i=0;i<r.pts.length;i++){const D=Math.hypot(r.pts[i][0]-x,r.pts[i][1]-z);if(D<b){b=D;y=r.y![i]}}return y};
 function howSunWall(pen:Pen,w:World,y:H,p:Pt[],seam:number){
   const rim=([x,z]:Pt):V=>[x,y(x,z)+(z-seam<1 ? .55 : 1.6),z];
@@ -1155,6 +1247,7 @@ const approaches:Record<string,Access[]>={
   '23_-18':[[423.375,374.575,413.2,384.65],[426.075,371.775,435,362.9],
     [446.425,397.725,436.3,407.75]],
   '19_-15':[[292.1,128.6,294.95,118.8,1.6],[316.25,136,319.55,126.15,1.6]],
+  '-12_-34':[[21.833,177.211,38.56,170.04],[5,139.45,17.6,133.97]],
   '-3_2':[[241.21,294.96,248.37,286.61],[213.52,284.72,208.82,295.08]],
   '-2_0':[[410.48,16.24,411.82,3.1,1.5],[394.87,18.03,395.18,31]],
   '-2_1':[[292.45,229.94,286.19,240.07,1.42],[312.36,249.27,306.37,257.86]],
@@ -1204,7 +1297,7 @@ const approaches:Record<string,Access[]>={
     [11.74,442.68,-0.78,440.42],[30.04,408.04,42.51,410.58]],
 };
 const stairRuns=new Map<string,[Pt,Pt][]>();
-function reserveStair(i:number,j:number,[x,z]:Pt,[u,v]:Pt){
+export function reserveStair(i:number,j:number,[x,z]:Pt,[u,v]:Pt){
   for(let a=Math.floor((Math.min(x,u)-4)/512);a<=Math.floor((Math.max(x,u)+4)/512);a++){
     for(let b=Math.floor((Math.min(z,v)-4)/512);b<=Math.floor((Math.max(z,v)+4)/512);b++){
       const key=(i+a)+'_'+(j+b);
@@ -1219,6 +1312,31 @@ reserveStair(-14,-6,[332.36,24.24],[337.8,29.22]);
 reserveStair(-14,-6,[297.4,47],[308.2,54.91]);
 // Keep the turn from the foot of w664013123 to the covered walk open.
 reserveStair(-21,-7,[192.5,471],[196.1,467.7]);
+// Both feet of the footbridge over Jurong Town Hall Road, where the covered walks meet them.
+reserveStair(-27,-12,[276.66,136.15],[278.01,129.59]);
+reserveStair(-27,-12,[237.79,114.26],[236.34,121.31]);
+// The park connectors below its west end and beside the East West Line, where two covered walks meet.
+reserveStair(-27,-12,[241.6,124.4],[242.2,121.8]);
+reserveStair(-26,-12,[13.2,121.7],[16.4,124.05]);
+// The feet of the ramps and stairs of the Siglap overhead bridge, and the turn from the covered way to its north stair.
+reserveStair(13,-5,[298.5,446.3],[296.8,446.7]);
+reserveStair(13,-5,[314.7,449.9],[316.3,448.8]);
+reserveStair(13,-5,[315.3,447.1],[318.5,445.4]);
+reserveStair(13,-4,[326.4,27.5],[324.5,28.1]);
+reserveStair(13,-4,[332.1,14.6],[328.3,15.7]);
+// The feet of both stairs of the covered bridge at Thomson Road.
+reserveStair(-6,-12,[427.1,-15.1],[425.8,-6.1]);
+reserveStair(-6,-12,[424.8,39.6],[417.6,38.6]);
+// The steps of the two footbridges over Ang Mo Kio Avenue 5.
+reserveStair(-2,-20,[325.4,111.3],[349.1,112.7]);
+reserveStair(-2,-20,[320.9,153.1],[338.2,156.2]);
+reserveStair(0,-20,[-11.9,179.3],[1.4,177.2]);
+reserveStair(0,-20,[-3.7,214.8],[6.8,213.2]);
+for(const {i,j,stairs} of bukitTimahBridges)for(const {head,foot,turn} of stairs){
+  const at=([x,z]:Pt):Pt=>[x-i*512,z-j*512];
+  reserveStair(i,j,at(head),at(turn?.from??foot));
+  if(turn){reserveStair(i,j,at(turn.from),at(turn.to));reserveStair(i,j,at(turn.to),at(foot))}
+}
 for(const [key,access] of Object.entries(approaches)){
   const [i,j]=key.split('_').map(Number);
   for(const [x,z,u,v] of access)reserveStair(i,j,[x,z],[u,v])
@@ -1418,6 +1536,61 @@ function hollandRoad(pen:Pen,w:World,b:Batcher,y:H,roof:Pt[],Y:number,green:numb
   }
 }
 
+// Woodlands Road at Kranji station, w162282186. The survey draws the roofs over
+// the three stairs as part of the deck, and says nothing of the stairs. A guessed
+// flight then came down across the Rail Corridor. These are the mapped ones:
+// w159688364 beside the road, w162282187 and w661798141 at the station.
+// NParks sends people from the station over this bridge, by stairs or lifts. The
+// lift by the trail fills the bay in the outline there. Where the one at the
+// station stands is not on record, so it is left out.
+/** Metres from the station end of the mapped span towards the trail, and west of it. */
+const kranjiAt=(u:number,v:number):Pt=>[227.8-.5613*u-.8275*v,392-.8275*u+.5613*v];
+/** The foot and the head of each stair, and whether it has a landing. The short one rises between the rails of the deck. */
+const kranjiStairs:[Pt,Pt,boolean][]=[
+  [kranjiAt(40.12,23.17),kranjiAt(41.55,2.1),true],
+  [kranjiAt(.68,-22.69),kranjiAt(.18,-6.1),true],
+  [kranjiAt(-.03,9.57),kranjiAt(0,0),false]
+];
+for(const [foot,head] of kranjiStairs)reserveStair(-21,-31,foot,head);
+function kranjiNode(pen:Pen,w:World,b:Batcher,y:H,Y:number,green:number[]){
+  const at=kranjiAt;
+  const deck=[at(-3.4,-6.1),at(39.1,-6.1),at(42.2,-6.1),at(45.7,-6.1),at(45.7,2.1),
+    at(1,2.1),at(1,0),at(-1,0),at(-1,2.1),at(-3.4,2.1)];
+  const roof=[deck[0],deck[3],deck[4],deck[9]],k=ccw(deck);
+  b.prism(deck,Y-.5,Y,'concrete',0xb8b3a7);w.addSurface(deck,Y,undefined,.5);
+  b.prism(roof,Y+2.65,Y+2.77,'metal',0xb4b8b5);w.addSurface(roof,Y+2.77,undefined,.12);
+  const parapet=(a:Pt,e:Pt)=>{bridgeRail(pen,w,a,e,Y);bridgePlants(pen,green,a,e,k,Y-.5)};
+  for(let i=0;i<deck.length;i++){
+    const a=deck[i],e=deck[(i+1)%deck.length];
+    if(i===0){parapet(a,at(-.82,-6.1));parapet(at(1.18,-6.1),e)}
+    else if(i===4){parapet(a,at(42.55,2.1));parapet(at(40.55,2.1),e)}
+    // Open to the lift, and to the short stair.
+    else if(i!==1&&i!==6)parapet(a,e)
+  }
+  liftTower(pen,w,y,Y,...at(40.65,-8.1),Math.atan2(.5613,-.8275),3.9,3.1);
+  const L=[...roof,roof[0]];
+  for(const s of along(offsetLine(L,k*.15),3,.4))if(!kranjiStairs.some(([foot,head])=>segDist(s.x,s.z,foot,head)<1.2)&&dist([s.x,s.z],at(40.65,-6.1))>1.6)
+    pen.use('metal',0x8d9294).pole(s.x,Y,s.z,2.65,.045,.045,6);
+  for(const [u,v] of [[-2.77,.34],[6.42,1.32],[21.42,1.41],[37.22,-5.2],[38.6,1.3]]){
+    const [x,z]=at(u,v),G=y(x,z);
+    pen.use('concrete',0xaaa599).pole(x,G,z,Y-.5-G,.3,.3,10);w.addPost(x,z,.33,G-1,Y-.5)
+  }
+  for(const [foot,head,rest] of kranjiStairs){
+    const G=y(...foot),l=dist(foot,head),ux=(head[0]-foot[0])/l,uz=(head[1]-foot[1])/l;
+    flight(pen,w,y,foot,head,G,Y,2,rest);
+    // A roof over each flight, down from the edge of the one over the deck.
+    const end=rest?l:l-2.1,p=(d:number,o:number,h:number):V=>[foot[0]+ux*d-uz*o,G+(Y-G)*d/l+h,foot[1]+uz*d+ux*o];
+    const [a,e]=[p(0,0,2.77),p(end,0,2.77)];
+    pen.use('metal',0xb4b8b5).beam(a,e,2.3,.12);
+    w.addStrip([[a[0],a[2]],[e[0],e[2]]],2.3,[a[1],e[1]],.12);
+    const n=Math.ceil(end/3);
+    for(let i=0;i<=n;i++)for(const o of [-.96,.96]){
+      const [x,h,z]=p(end*i/n,o,0);
+      pen.use('metal',0x8d9294).pole(x,h,z,2.65,.045,.045,6)
+    }
+  }
+}
+
 // Ang Mo Kio Avenue 3. The two stairways turn onto the sides of the
 // crossing. The west return passes above the entrance, a separate floor.
 const amkWays=new Set(['w480094521','w1271855859','w1271855856']);
@@ -1543,6 +1716,33 @@ function jurongPoint(pen:Pen,w:World,b:Batcher,y:H,Y:number,green:number[],faces
   pen.use('concrete',CONC).pole(x,low,z,turn-low-.34,.26);
   w.addPost(x,z,.26,low-.3,turn-.34)
 }
+/** The covered bridge over Lornie Road at Thomson Road. LTA's outline holds a stair in the box at each end, about 9.5 m by 5 m and 8 m by
+ * 4.4 m, and the map has both fold back once: down away from the deck, round, and out beside the covered walk. Steps and columns are judged. */
+const THOMSON_DECK:Pt[]=[[417.96,41.97],[422.9,7.6],[425,-7.3],[422.4,-7.67],[415.3,41.6]];
+/** Metres along the deck towards MacRitchie from its end there, and to the right of its right edge. */
+const thomsonAt=(s:number,r:number):Pt=>[425+.1414*s+.99*r,-7.3-.99*s+.1414*r];
+/** Position `u` metres out from the deck, `v` across: the upper flight at -1.05, the lower at 1.05. Then where the landing starts and ends. */
+const THOMSON_ENDS:{q:(u:number,v:number)=>Pt;edge:number;turn:number;end:number}[]=[
+  {q:(u,v)=>thomsonAt(u,v-.05),edge:3,turn:7.7,end:9.2},
+  {q:(u,v)=>thomsonAt(v-47.55,u),edge:1,turn:6.3,end:7.8}
+];
+function thomsonStairs(pen:Pen,w:World,b:Batcher,y:H,Y:number){
+  for(const {q,turn,end} of THOMSON_ENDS){
+    const foot=q(.2,1.05),G=y(...foot)+.03,mid=(G+Y)/2,landing=[q(turn,-2),q(end,-2),q(end,2),q(turn,2)];
+    flight(pen,w,y,foot,q(turn,1.05),G,mid,1.9,false);
+    b.prism(landing,mid-.34,mid,'concrete',0xb8b3a7);w.addSurface(landing,mid,undefined,.34);
+    for(let i=1;i<4;i++)bridgeRail(pen,w,landing[i-1],landing[i],mid);
+    bridgeRail(pen,w,q(turn,-.1),q(turn,.1),mid);
+    flight(pen,w,y,q(turn,-1.05),q(0,-1.05),mid,Y,1.9,false);
+    const [x,z]=q(end-.4,0),low=y(x,z);
+    pen.use('concrete',0xaaa599).pole(x,low,z,mid-low-.34,.22,.22,8);w.addPost(x,z,.22,low-1,mid-.34);
+    // The roof stands on the landing and on the outer side of the lower flight.
+    for(const [u,v,h] of [[end-.1,-1.9,mid],[end-.1,1.9,mid],[turn/2,2.06,(G+mid)/2-.3]]){
+      const [x,z]=q(u,v);
+      pen.use('metal',0x8d9294).pole(x,h,z,Y+2.65-h,.06,.06,8);w.addPost(x,z,.06,h,Y+2.65)
+    }
+  }
+}
 function bridges(t:RawTile,d:RegionData,pen:Pen,y:H,m:RoadMask,w:World,b:Batcher,green:number[],faces:number[]){
   const blocked=(x:number,z:number)=>m.road(x,z)||d.buildings.some(q=>q.minH<3&&Math.abs(q.poly[0][0]-x)<150&&Math.abs(q.poly[0][1]-z)<150&&inPoly(x,z,q.poly));
   if(t.i===-22&&t.j===-25){
@@ -1554,10 +1754,16 @@ function bridges(t:RawTile,d:RegionData,pen:Pen,y:H,m:RoadMask,w:World,b:Batcher
   }
   const access=approaches[t.i+'_'+t.j]??[];
   for(const q of t.over??[]){
-    const p=bridgeOutline(t,ring(q.p)),D=Math.max(...p.map(a=>y(...a)))+(q.h||5.4),roof=(q as any).s!==0;
+    const p=bridgeOutline(t,ring(q.p)),D=Math.max(...p.map(a=>y(...a)))+(q.h||5.4);
+    if(bukitTimahGone(t.i,t.j,p))continue;
+    // The Eco-Link over the BKE. LTA lists it with the footbridges, but it is a forest for animals (ecoLink.ts).
+    if(t.i===-16&&t.j===-16&&inPoly(131,274,p))continue;
     if(t.i===-33&&t.j===-13&&p.length===8&&dist(p[0],[229.5,527.7])<.02){jurongPoint(pen,w,b,y,D+.5,green,faces);continue}
     if(t.i===-14&&t.j===-6&&p.length===21&&inPoly(321,39,p)){hollandRoad(pen,w,b,y,p,D+.5,green,faces);continue}
+    if(t.i===-21&&t.j===-31&&inPoly(216.1,374.8,p)){kranjiNode(pen,w,b,y,D+.5,green);continue}
     if(t.i===-24&&t.j===-10&&inPoly(276.4,115.6,p)){boonLay(pen,w,b,y,D+.5,green);continue}
+    // Bridge 53667 stood where the Buroh Flyover now crosses West Coast Highway. LTA last edited it in 2014.
+    if(t.i===-22&&t.j===-6&&inPoly(222,315,p))continue;
     if(t.i===0&&t.j===-2){
       if(inPoly(13,234,p)){rafflesLink(pen,w,b,D+.55);continue}
       // The 2004 position for 52003 is now the Millenia Walk driveway.
@@ -1577,19 +1783,29 @@ function bridges(t:RawTile,d:RegionData,pen:Pen,y:H,m:RoadMask,w:World,b:Batcher
     // Clementi Avenue 3. The roof continues over w1329870672 and w664013123.
     // Leave the actual floor open for both flights.
     const clementi=t.i===-21&&t.j===-7&&p.length===28&&inPoly(226,456,p);
-    const shelter=bridge51024||loyang||clementi?p.slice():p;
+    // Bridge 56070 at Admiralty station. Its arms along the pavements hold the stairs, w1419935884 beside the Woodlands (Ave 7) connector
+    // and w206353457 beside the Town Council path. LTA has the second 2.5 m north of the map's line, clear of the lift.
+    const admiralty=t.i===-12&&t.j===-34&&p.length===27&&inPoly(10,160,p);
+    const thomson=t.i===-6&&t.j===-12&&p.length===15&&inPoly(421,10,p);
+    const shelter=bridge51024||loyang||clementi||admiralty||thomson?p.slice():p;
+    if(thomson)p.splice(0,p.length,...THOMSON_DECK);
+    if(admiralty){p.splice(20,6);p.splice(13,2,[23.5,181.1])}
     if(clementi)p.splice(0,p.length,...p.slice(0,9),p[13],[202.1,478.3],[200.6,479.8],...p.slice(18));
     if(loyang)p.splice(0,p.length,[425.35,371.05],[422.65,373.85],p[4],p[5],[447.15,398.45],p[8],p[9]);
     if(bridge51024)p.splice(0,p.length,[314.9,135.6],[293.4,129],[290.8,128.2],...shelter.slice(7,19),[317.6,136.4]);
-    const L=[...p,p[0]],k=ccw(p);
+    const trail=bukitTimahBridge(t.i,t.j,p);
+    if(trail)p.splice(0,p.length,...trail.deck);
+    const L=[...p,p[0]],k=ccw(p),roof=q.s!==0;
     if(loyang)canopyEdge(pen,shelter,D+.5);
     b.prism(p,D,D+.5,'concrete',0xb8b3a7);
     w.addSurface(p,D+.5,undefined,.5);
     if(roof){b.prism(shelter,D+3.15,D+3.27,'metal',0xb4b8b5);w.addSurface(shelter,D+3.27,undefined,.12)}
-    pen.use('concrete',0xaaa599);const posts:Pt[]=[];for(const s of along(offsetLine(L,k*.7),3,1)){if(posts.some(q=>Math.hypot(q[0]-s.x,q[1]-s.z)<9))continue;let near=false;for(const[u,v]of[[0,0],[.7,0],[-.7,0],[0,.7],[0,-.7]])if(m.road(s.x+u,s.z+v))near=true;if(near||blocked(s.x,s.z))continue;
+    pen.use('concrete',0xaaa599);const posts:Pt[]=[];for(const s of trail?trail.piers.map(([x,z])=>({x,z})):along(offsetLine(L,k*.7),3,1)){if(!trail&&posts.some(q=>Math.hypot(q[0]-s.x,q[1]-s.z)<9))continue;let near=false;for(const[u,v]of[[0,0],[.7,0],[-.7,0],[0,.7],[0,-.7]])if(m.road(s.x+u,s.z+v))near=true;if(!trail&&(near||blocked(s.x,s.z)||bukitTimahOpen(t.i,t.j,s.x,s.z)))continue;
       // The 10_-24 span continues past the local road mask into 11_-24.
       // Leave the two carriageways clear and retain the centre pier.
       if(t.i===10&&t.j===-24&&s.z>180&&s.x>524&&(s.x<537||s.x>541))continue;
+      // The pavement w1447889330 passes under the bridge at Labrador Park station. A pier stood in the middle of it.
+      if(t.i===-12&&t.j===2&&segDist(s.x,s.z,[227.9,361.8],[198.3,362.5])<1.6)continue;
       posts.push([s.x,s.z]);const G=y(s.x,s.z);pen.pole(s.x,G,s.z,D-G,.3,.3,10);w.addPost(s.x,s.z,.33,G-1,D)}
     const gaps:{edge:number;a:Pt;e:Pt}[]=[];
     for(const [x,z,bx,bz,width=2] of access){
@@ -1620,6 +1836,8 @@ function bridges(t:RawTile,d:RegionData,pen:Pen,y:H,m:RoadMask,w:World,b:Batcher
         pen.use('metal',0x8d9294);pen.pole(u,G,v,D+3.15-G,.075,.075,8);w.addPost(u,v,.09,G-1,D+3.15)
       }
     }
+    if(thomson){for(const {q,edge} of THOMSON_ENDS){const side=edge===1?-1:1;gaps.push({edge,a:q(0,-1.05+.95*side),e:q(0,-1.05-.95*side)})}thomsonStairs(pen,w,b,y,D+.5)}
+    if(trail){gaps.push(...bukitTimahGaps(trail));bukitTimahStairs(trail,pen,w,y,D+.5,flight)}
     const hasStairs=gaps.length>0;
     const pandan=t.i===-18&&t.j===-8&&dist(p[0],[86.3,249.2])<.01;
     if(pandan)
@@ -1631,7 +1849,8 @@ function bridges(t:RawTile,d:RegionData,pen:Pen,y:H,m:RoadMask,w:World,b:Batcher
                 {edge:9,a:p[8],e:[433.98,392.63]})
     }
     pen.use('metal',0x8d9294);
-    if(bridge51024)for(const [x,z] of [[294.8,116.1],[293.25,121.3],[295.25,121.9],[318.21,126.7],[320.4,126.42]]){
+    const props:Pt[]=bridge51024?[[294.8,116.1],[293.25,121.3],[295.25,121.9],[318.21,126.7],[320.4,126.42]]:admiralty?[[31.8,177.3],[38.9,174.05],[19.35,134.3],[16.4,133]]:[];
+    for(const [x,z] of props){
       const G=y(x,z);pen.pole(x,G,z,D+3.15-G,.075,.075,8);w.addPost(x,z,.09,G-1,D+3.15)
     }
     if(roof)for(const s of along(offsetLine(L,k*.15),3,.4))if(!gaps.some(g=>segDist(s.x,s.z,g.a,g.e)<.35))pen.pole(s.x,D+.5,s.z,2.65,.045,.045,6);
@@ -1649,11 +1868,11 @@ function bridges(t:RawTile,d:RegionData,pen:Pen,y:H,m:RoadMask,w:World,b:Batcher
       for(const g of gaps.filter(g=>g.edge===i).sort((a,b)=>dist(a.a,from)-dist(b.a,from))){parapet(from,g.a,i);from=g.e}
       parapet(from,L[i],i)
     }
-    if(hasStairs)continue;
+    if(hasStairs||bukitTimahPlain(t.i,t.j,p))continue;
     const c=[0,0];for(const a of p){c[0]+=a[0]/p.length;c[1]+=a[1]/p.length}
     // A flight at each end, along the road, on whichever side has room.
     let A=0,B=0,far=0;for(let i=0;i<p.length;i++)for(let j=i+1;j<p.length;j++){const l=dist(p[i],p[j]);if(l>far){far=l;A=i;B=j}}const ax=Math.atan2(p[B][0]-p[A][0],-(p[B][1]-p[A][1])),[ux,uz]=dir(ax),[sx,sz]=dir(ax+Math.PI/2),run=((q.h||5.4)+.5)/.16*.29+1.2;
-    const made=(q as any).ends as boolean[]|undefined,ln=(q as any).line as Pt[]|undefined;for(const[e,g]of[[p[A],1],[p[B],-1]] as [Pt,number][]){let done=false;if(made&&ln&&!made[dist(e,ln[0])<dist(e,ln[ln.length-1])?0:1])continue;for(const side of[1,-1]){if(done)break;const u=(e[0]-c[0])*ux+(e[1]-c[1])*uz+g*1.25;const edge=(v:number)=>[c[0]+ux*u+sx*v,c[1]+uz*u+sz*v] as Pt;let v=side*30;for(let q=0;q<30;q+=.25){const f=edge(side*q);if(!inPoly(f[0],f[1],p)){v=side*q;break}}const top=edge(v),bot=edge(v+side*run);let ok=inside(...top)&&inside(...bot);for(let q=1;q<=run&&ok;q+=1)for(const o of[-1.1,1.1])if(blocked(top[0]+sx*side*q+ux*o,top[1]+sz*side*q+uz*o))ok=false;if(!ok)continue;stairs(pen,w,bot,top,y(...bot),D+.5,2);done=true}}
+    const made=q.ends,ln=q.line;for(const[e,g]of[[p[A],1],[p[B],-1]] as [Pt,number][]){let done=false;if(made&&ln&&!made[dist(e,ln[0])<dist(e,ln[ln.length-1])?0:1])continue;for(const side of[1,-1]){if(done)break;const u=(e[0]-c[0])*ux+(e[1]-c[1])*uz+g*1.25;const edge=(v:number)=>[c[0]+ux*u+sx*v,c[1]+uz*u+sz*v] as Pt;let v=side*30;for(let q=0;q<30;q+=.25){const f=edge(side*q);if(!inPoly(f[0],f[1],p)){v=side*q;break}}const top=edge(v),bot=edge(v+side*run);let ok=inside(...top)&&inside(...bot);for(let q=1;q<=run&&ok;q+=1)for(const o of[-1.1,1.1])if(blocked(top[0]+sx*side*q+ux*o,top[1]+sz*side*q+uz*o))ok=false;if(!ok)continue;stairs(pen,w,bot,top,y(...bot),D+.5,2);done=true}}
   }
 }
 /** One railway track in the air. `h` is half the deck of a track that stands alone; `join` is how far a deck reaches to meet its neighbour's. */
@@ -1720,7 +1939,7 @@ function viaducts(t:RawTile,pen:Pen,y:H,w:World,m:RoadMask){const L=tracks(t);if
   /** From one edge of the whole deck to the other, sideways from a cut, however many tracks it carries. */
   const across=(q:Cut)=>[-1,1].map(s=>{let o=0;while(o<24){const x=q.x+q.nx*s*o,z=q.z+q.nz*s*o;let on=0;for(const c of near(x,z)){const e=c.r.join-segDist(x,z,c.a,c.b);if(e>on&&Math.abs(high(c,x,z)-q.y)<2.5)on=e}if(on<.05)break;o+=on}return s*o});
   // Columns stand under the middle of the deck, two abreast under a wide one, and move up or down the line until they are clear of the lanes and of any track below.
-  const free=(x:number,z:number,yy:number)=>[[0,0],[.9,0],[-.9,0],[0,.9],[0,-.9]].every(e=>!m.road(x+e[0],z+e[1]))&&!near(x,z).some(c=>segDist(x,z,c.a,c.b)<c.r.h+.9&&high(c,x,z)<yy-2.5),made:{x:number;z:number;ux:number;uz:number;w:number;y:number}[]=[];
+  const free=(x:number,z:number,yy:number)=>[[0,0],[.9,0],[-.9,0],[0,.9],[0,-.9]].every(e=>!m.road(x+e[0],z+e[1]))&&!sengkangPath(t.i,t.j,x,z)&&!jurongTrail(t.i,t.j,x,z)&&!near(x,z).some(c=>segDist(x,z,c.a,c.b)<c.r.h+.9&&high(c,x,z)<yy-2.5),made:{x:number;z:number;ux:number;uz:number;w:number;y:number}[]=[];
   for(const r of L){const spots=metres.get(r)!,feet=(q:Cut)=>{const[a,b]=across(q),c=(a+b)/2,W=b-a-2*(r.join-r.h);return{c,W,at:(W>13?[-W/4,W/4]:[0]).map(o=>[q.x+q.nx*(c+o),q.z+q.nz*(c+o)] as Pt)}};
     // A deck shared by two tracks needs its columns only once.
     const has=(q:Cut,f:{c:number;W:number})=>made.some(o=>{const x=q.x+q.nx*f.c-o.x,z=q.z+q.nz*f.c-o.z;return Math.abs(o.y-q.y)<2.5&&Math.abs(x*o.ux+z*o.uz)<18&&Math.abs(z*o.ux-x*o.uz)<Math.max(f.W,o.w)/2});

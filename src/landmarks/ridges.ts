@@ -20,7 +20,7 @@ class Flats{private p:number[]=[];private u:number[]=[];constructor(private pane
 type Node=[number,number,number];
 /** A line moved sideways by `o`, positive to the right, its corners drawn out to a point as the walk's are. */
 const beside=(l:Node[],o:number):V3[]=>l.map((p,i)=>{const n=(a:Node,b:Node):Pt=>{const d=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[-(b[1]-a[1])/d,(b[0]-a[0])/d]},a=n(l[Math.max(0,i-1)],l[i||1]),b=i<l.length-1?n(l[i],l[i+1]):a,u=i?a:b,k=o/Math.max(.14,1+u[0]*b[0]+u[1]*b[1]);return[p[0]+(u[0]+b[0])*k,p[2],p[1]+(u[1]+b[1])*k]});
-interface WalkSpec{half?:number;/** Rails and wires stay out of these circles: x, z, radius. */gates?:[number,number,number][];steps?:boolean;/** Metres between pairs of legs, 0 for none. */legs?:number;white?:boolean;cut?:number;/** Length each piece may have before the next begins. */piece?:number}
+interface WalkSpec{half?:number;/** Rails and wires stay out of these circles: x, z, radius. */gates?:[number,number,number][];steps?:boolean;/** Metres between pairs of legs, 0 for none. */legs?:number;/** Legs stand outside these circles, where a path passes below: x, z, radius. */clear?:[number,number,number][];white?:boolean;cut?:number;/** Length each piece may have before the next begins. */piece?:number}
 const ZINC=0xa9b2b1,FRAME=0x59655f,LEG=0x7c8886,GRATE=0x50575a;
 /** A walk of straight steel frames on paired legs. Each stretch of about 100 m is its own piece, so only what is near shows its wires. */
 export function walkway(c:Ctx,l:Node[],o:WalkSpec={}){const half=o.half??1,gates=o.gates??[],W=half,R=beside(l,W),L=beside(l,-W),Ri=beside(l,W-.13),Li=beside(l,-W+.13),Rr=beside(l,W+.04),Lr=beside(l,-W-.04),Rh=beside(l,W-.06),Lh=beside(l,-W+.06),depth=o.white?.42:.25,col=o.white?0xd9dddc:FRAME;
@@ -29,8 +29,8 @@ export function walkway(c:Ctx,l:Node[],o:WalkSpec={}){const half=o.half??1,gates
     const floor=new Flats,slats=new Flats([.045,40,0,0]),plain=new Flats,under=new Flats,beam=new Flats,rail=new Flats,far=new Flats,wire=new Flats,post=new Flats,frame=new Flats,line=new Flats,leg=new Flats,foot=new Flats,lamp=new Flats;
     for(let i=i0;i<i1;i++){const a=q(L[i]),b=q(L[i+1]),d=q(R[i]),e=q(R[i+1]),D=Math.hypot(l[i+1][0]-l[i][0],l[i+1][1]-l[i][1]),t:Pt=[(l[i+1][0]-l[i][0])/D,(l[i+1][1]-l[i][1])/D],n:Pt=[-t[1],t[0]],at=(v:number,x:number,y=0):V3=>{const u=v/D;return[lin(l[i][0],l[i+1][0],u)-X+n[0]*x,lin(l[i][2],l[i+1][2],u)+y,lin(l[i][1],l[i+1][1],u)-Z+n[1]*x]};
       c.world.addSurface([[L[i][0],L[i][2]],[L[i+1][0],L[i+1][2]],[R[i+1][0],R[i+1][2]],[R[i][0],R[i][2]]],(x,z)=>lin(l[i][2],l[i+1][2],cl(((x-l[i][0])*t[0]+(z-l[i][1])*t[1])/D)));
-      if(o.steps){const m=Math.max(1,Math.round(Math.abs(l[i+1][2]-l[i][2])/.17));for(let k=0;k<m;k++){const g=D*k/m,h=D*(k+1)/m,y=Math.max(l[i][2],l[i+1][2])===l[i+1][2]?lin(l[i][2],l[i+1][2],(k+1)/m):lin(l[i][2],l[i+1][2],k/m),A=at(g,-W+.05),B=at(h,-W+.05),C=at(h,W-.05),E=at(g,W-.05);for(const v of[A,B,C,E])v[1]=y;floor.quad(A,E,C,B);under.quad(up(A,-.05),up(B,-.05),up(C,-.05),up(E,-.05))}}
-      else if(o.white){floor.quad(a,d,e,b);under.quad(up(a,-.06),up(b,-.06),up(e,-.06),up(d,-.06))}
+      if(o.steps&&l[i][2]!==l[i+1][2]){const m=Math.max(1,Math.round(Math.abs(l[i+1][2]-l[i][2])/.17));for(let k=0;k<m;k++){const g=D*k/m,h=D*(k+1)/m,y=Math.max(l[i][2],l[i+1][2])===l[i+1][2]?lin(l[i][2],l[i+1][2],(k+1)/m):lin(l[i][2],l[i+1][2],k/m),A=at(g,-W+.05),B=at(h,-W+.05),C=at(h,W-.05),E=at(g,W-.05);for(const v of[A,B,C,E])v[1]=y;floor.quad(A,E,C,B);under.quad(up(A,-.05),up(B,-.05),up(C,-.05),up(E,-.05))}}
+      else if(o.white||o.steps){floor.quad(a,d,e,b);under.quad(up(a,-.06),up(b,-.06),up(e,-.06),up(d,-.06))}
       /* Open steel grating: near by, narrow slats with gaps that show the ground below and the sky above. */
       else{plain.quad(a,d,e,b);const m=Math.max(1,Math.round(D/.17)),w=.015/(D/m);for(let k=0;k<m;k++)slats.sheet(lerp(a,b,(k+w)/m),lerp(a,b,(k+1-w)/m),lerp(d,e,(k+1-w)/m),lerp(d,e,(k+w)/m),0,0)}
       const u0=q(Li[i]),u1=q(Li[i+1]),v0=q(Ri[i]),v1=q(Ri[i+1]),lift=.03;beam.hull([up(a,lift),up(u0,lift),up(u0,-depth),up(a,-depth)],[up(b,lift),up(u1,lift),up(u1,-depth),up(b,-depth)]);beam.hull([up(d,lift),up(v0,lift),up(v0,-depth),up(d,-depth)],[up(e,lift),up(v1,lift),up(v1,-depth),up(e,-depth)]);
@@ -41,23 +41,42 @@ export function walkway(c:Ctx,l:Node[],o:WalkSpec={}){const half=o.half??1,gates
       for(const[S,H,O]of[[Lr,Lh,-1],[Rr,Rh,1]] as [V3[],V3[],number][]){const p0=S[i],p1=S[i+1],len=Math.hypot(p1[0]-p0[0],p1[2]-p0[2]);if(len<.05)continue;let open:[number,number][]=[[0,1]];
         for(const[x,z,r]of gates){const ux=(p1[0]-p0[0])/len,uz=(p1[2]-p0[2])/len,k=(x-p0[0])*ux+(z-p0[2])*uz,off=Math.abs((x-p0[0])*uz-(z-p0[2])*ux);if(off>=r)continue;const w=Math.sqrt(r*r-off*off),g0=(k-w)/len,g1=(k+w)/len;open=open.flatMap(([u,v])=>g1<=u||g0>=v?[[u,v]]:[[u,g0],[g1,v]].filter(([a,b])=>b-a>.02) as [number,number][])}
         for(const[u,v]of open){const A=q(lerp(p0,p1,u)),B=q(lerp(p0,p1,v)),I=q(lerp(H[i],H[i+1],u)),K=q(lerp(H[i],H[i+1],v)),j=len*(v-u);rail.pipe(up(A,1.16),up(B,1.16),.043);post.pipe(up(I,.84),up(K,.84),.027);for(const h of[.12,.2,.98,1.06])wire.quad(up(A,h-.007),up(B,h-.007),up(B,h+.007),up(A,h+.007));for(const[h,w]of[[.24,.08],[.72,.1],[1.16,.045]])far.quad(up(A,h-w),up(B,h-w),up(B,h+w),up(A,h+w));
-          c.world.addWall([lin(p0[0],p1[0],u),lin(p0[2],p1[2],u)],[lin(p0[0],p1[0],v),lin(p0[2],p1[2],v)],Math.min(p0[1],p1[1])-.5,Math.max(p0[1],p1[1])+1.2,false);
+          for(let k=0,m=Math.max(1,Math.ceil(Math.abs(p1[1]-p0[1])*(v-u)/.3));k<m;k++){const a=lerp(p0,p1,lin(u,v,k/m)),b=lerp(p0,p1,lin(u,v,(k+1)/m));c.world.addWall([a[0],a[2]],[b[0],b[2]],Math.min(a[1],b[1])-.2,Math.max(a[1],b[1])+1.2,false)}
           const np=Math.max(1,Math.round(j/1.8));for(let k=0;k<=np;k++){const p=lerp(A,B,k/np);post.rod(up(p,-.2),up(p,1.13),.05,.05);if(O<0&&k%2===1){const b=lerp(I,K,k/np);lamp.rod(up(b,.13),up(b,.18),.04,.04)}}
           const nw=Math.round(j/.125);for(let k=1;k<nw;k++){const p=lerp(A,B,k/nw),x=t[0]*.006,z=t[1]*.006;wire.quad([p[0]-x,p[1]+.1,p[2]-z],[p[0]+x,p[1]+.1,p[2]+z],[p[0]+x,p[1]+1.06,p[2]+z],[p[0]-x,p[1]+1.06,p[2]-z])}}}
       // Legs in pairs down to concrete footings, tied half-way, with thin crossed rods.
-      const gap=o.legs??7;if(gap){const m=Math.max(1,Math.round(D/gap));for(let k=0;k<m;k++){const v=D*(k+(m>1?.5:.5))/m,ft=[-1,1].map(e=>{const p=at(v,e*(W-.13));return{p,g:c.ground(p[0]+X,p[2]+Z)}});if(Math.min(...ft.map(f=>f.p[1]-f.g))<1)continue;const f0=ft.map(f=>[f.p[0],f.g-.2,f.p[2]] as V3),y=ft[0].p[1]-depth;
+      const gap=o.legs??7;if(gap){const m=Math.max(1,Math.round(D/gap));for(let k=0;k<m;k++){let v=D*(k+.5)/m;
+        for(const [x,z,r] of o.clear??[]){
+          const h=(x-l[i][0])*t[0]+(z-l[i][1])*t[1],f=(x-l[i][0])*n[0]+(z-l[i][1])*n[1],w=Math.sqrt(Math.max(0,r*r-f*f));
+          if(Math.abs(v-h)<w)v=v<h?h-w:h+w
+        }
+        if(v<0||v>D)continue;
+        const ft=[-1,1].map(e=>{const p=at(v,e*(W-.13));return{p,g:c.ground(p[0]+X,p[2]+Z)}});if(Math.min(...ft.map(f=>f.p[1]-f.g))<1)continue;const f0=ft.map(f=>[f.p[0],f.g-.2,f.p[2]] as V3),y=ft[0].p[1]-depth;
         ft.forEach((f,j)=>{s.near.bar(f0[j],[f.p[0],y+.05,f.p[2]],.115,'metal',LEG,7);leg.rod(f0[j],[f.p[0],y+.05,f.p[2]],.18);foot.rod([f.p[0],f.g-.3,f.p[2]],[f.p[0],f.g+.28,f.p[2]],.42,.42);c.world.addPost(f.p[0]+X,f.p[2]+Z,.14,f.g-1,f.p[1]-.5)});beam.rod([ft[0].p[0],y+.06,ft[0].p[2]],[ft[1].p[0],y+.06,ft[1].p[2]],.1,.16);
         const H=y-Math.max(ft[0].g,ft[1].g);if(H>3.6){const mid=y-H*.42,P=(j:number,h:number):V3=>[ft[j].p[0],h,ft[j].p[2]];post.rod(P(0,mid),P(1,mid),.13,.24);for(const[a,b]of[[y-.2,mid],[mid,y-H+.4]]){frame.rod(P(0,a),P(1,b),.022);frame.rod(P(1,a),P(0,b),.022)}}}}}
     floor.put(s.all,panel,o.white?0x9a9c98:GRATE);slats.put(s.near,panel,GRATE);plain.put(s.far,panel,GRATE);under.put(s.all,panel,o.white?0xc9cecd:0xa7b3b2);beam.put(s.all,'metal',col);rail.put(s.near,'metal',ZINC);far.put(s.far,panel,0x99a3a2);leg.put(s.far,'metal',LEG);wire.put(s.near,panel,0xb4bcbb);post.put(s.near,'metal',ZINC);frame.put(s.near,'metal',FRAME);line.put(s.near,panel,0x8d9492);foot.put(s.near,panel,0xb2b0a6);lamp.put(s.near,'emissive',0xc9c8c0);
     // Along a walk seen end on, only the pieces nearby need their wires.
     s.done();i0=i1}}
 const WALK:Node[]=[[-5886.9,553.8,30.7],[-5878,562.6,30.6],[-5852.5,549,30.4],[-5845,558.2,30.4],[-5811.7,553.2,32.4],[-5806.2,543.4,33.1],[-5798,539.6,33.7],[-5786,537.2,34.5],[-5763.3,534,36],[-5738.6,529.5,37.6],[-5724.1,526.1,38.5],[-5710.9,526.6,39.4],[-5693.8,546.9,41],[-5678.3,564.9,41.7],
-  [-5644.2,584.6,42.8],[-5619,590.1,43],[-5594.4,595.5,43.2],[-5563.9,595.6,44.8],[-5551.6,595.7,45.6],[-5520.6,598.1,48.5],[-5516,609.1,49],[-5500,612.6,49.5],[-5492.2,631.4,50.2],[-5467,635.3,50.9],[-5443.4,638.9,51.6],[-5427,639.9,52.1],[-5406.9,640.7,52.7],[-5389.2,642.4,53.4],[-5370.7,645.7,53.9],[-5368.5,655.1,53],[-5361.6,656.6,52.4],[-5359.7,672,51],[-5357.7,687.7,49.7],[-5346.8,692.7,48.6],[-5345.4,700.5,47.8],[-5338.1,706.8,46.9]];
-const HILL:Node[]=[[-5338.1,706.8,46.9],[-5329.8,709.3,48.1],[-5305.6,712.1,51.2],[-5294.8,709.9,52.4],[-5285.3,711.1,53.5],[-5268.1,703,55.9],[-5253.9,708.2,57.5],[-5239.6,713.4,59.3],[-5222.8,698.5,62.2],[-5208.7,687.9,65.2],[-5200.1,690.3,66.77],[-5201.2,708,67.2],[-5202.3,725.8,67.7],[-5188,735.5,68.3],[-5174,745.1,68.9],[-5168.3,740.8,69.2],[-5174.5,733.8,69.6],[-5193.6,722.2,70.6],[-5192,705,71.4],[-5190.6,688.4,72.8],[-5183.1,686.4,73.8],[-5173.6,706.6,74.6],[-5164.2,726.7,75.3],[-5158.1,726.7,75.5],[-5154.5,722.2,75.8],[-5167.4,699.1,77.2],[-5180.6,667.9,78.7],[-5175.4,659.7,79.1],[-5172.2,657.3,78.6]];
+  [-5644.2,584.6,42.8],[-5619,590.1,43],[-5594.4,595.5,43.2],[-5563.9,595.6,44.8],[-5551.6,595.7,45.6],[-5520.6,598.1,48.5],[-5516,609.1,49],[-5500,612.6,49.5],[-5492.2,631.4,50.2],[-5467,635.3,50.9],[-5443.4,638.9,51.6],[-5427,639.9,52.1],[-5406.9,640.7,52.7],[-5389.2,642.4,53.4],[-5370.7,645.7,53.9],[-5368.5,655.1,53],[-5361.6,656.6,52.4],[-5359.7,672,51],[-5357.7,687.7,49.7],[-5346.8,692.7,49.4],[-5345.4,700.5,49.3],[-5340.37,704.84,49.23]];
+/** Where the west and middle pieces meet. A piece ends square to its last leg, so ending at a bend leaves a wedge open: this is 6 m before one. */
+const SEAM=lerp(WALK[14],WALK[13],6/Math.hypot(WALK[13][0]-WALK[14][0],WALK[13][1]-WALK[14][1]));
+/** High enough at the start for the path under it (w1229453280), and split where the legs miss that path. */
+const HILL:Node[]=[[-5340.37,704.84,49.23],[-5338.1,706.8,49.2],[-5331.97,708.65,49.5],[-5329.8,709.3,49.6],[-5305.6,712.1,51.2],[-5294.8,709.9,52.4],[-5285.3,711.1,53.5],[-5268.1,703,55.9],[-5253.9,708.2,57.5],[-5239.6,713.4,59.3],[-5222.8,698.5,62.2],[-5208.7,687.9,65.2],[-5200.1,690.3,66.77],[-5201.2,708,67.2],[-5202.3,725.8,67.7],[-5188,735.5,68.3],[-5174,745.1,68.9],[-5168.3,740.8,69.2],[-5174.5,733.8,69.6],[-5193.6,722.2,70.6],[-5192,705,71.4],[-5190.6,688.4,72.8],[-5183.1,686.4,73.8],[-5173.6,706.6,74.6],[-5164.2,726.7,75.3],[-5158.1,726.7,75.5],[-5154.5,722.2,75.8],[-5167.4,699.1,77.2],[-5180.6,667.9,78.7],[-5175.4,659.7,79.1],[-5172.2,657.3,78.6]];
+/** Where the Earth Trail (w307096062, w307096063) passes below, and how far off the legs have to stand to leave its 2.5 m free. */
+const TRAIL:[number,number,number][]=[[-5841.53,557.68,2.3],[-5768.23,534.7,3.9],[-5715.01,526.44,2.1],[-5585.78,618.55,2.2]];
 /** The round ramp up from Alexandra Road to where the arch and the walk meet. */
-const LOOP:Pt[]=[[-5905.3,569.4],[-5892.8,573.7],[-5890.9,571.6],[-5899.2,542.6],[-5899.2,538],[-5898.3,534.7],[-5896.6,531.9],[-5894.4,530],[-5891.5,528.4],[-5889.1,527.9],[-5886.6,527.8],[-5883.6,528.1],[-5880.5,529.5],[-5878.4,531.6],[-5876.5,533.8],[-5875.2,537.3],[-5874.8,540],[-5874.8,543.3],[-5875.4,546.5],[-5877,548.6],[-5879.2,551.1],[-5881.2,552.1],[-5883.5,553.2],[-5886.9,553.8]];
+const LOOP:Pt[]=[[-5904.07,569.83],[-5892.8,573.7],[-5890.9,571.6],[-5899.2,542.6],[-5899.2,538],[-5898.3,534.7],[-5896.6,531.9],[-5894.4,530],[-5891.5,528.4],[-5889.1,527.9],[-5886.6,527.8],[-5883.6,528.1],[-5880.5,529.5],[-5878.4,531.6],[-5876.5,533.8],[-5875.2,537.3],[-5874.8,540],[-5874.8,543.3],[-5875.4,546.5],[-5877,548.6],[-5879.2,551.1],[-5881.2,552.1],[-5883.5,553.2],[-5886.9,553.8]];
 /** Heights along a line, even from one end to the other. */
 const climb=(l:Pt[],y0:number,y1:number):Node[]=>{const d=[0];for(let i=1;i<l.length;i++)d.push(d[i-1]+dist(l[i-1],l[i]));return l.map((p,i)=>[p[0],p[1],lin(y0,y1,d[i]/d[l.length-1])])};
+/** Closes an open side of a deck between a and b, both on the model's own ground plan, as the rails along a walk do. */
+function railing(c:Ctx,s:Site,a:Pt,b:Pt,y:number){
+  const n=Math.ceil(dist(a,b)/1.8),at=(u:number,h:number):V3=>[lin(a[0],b[0],u),y+h,lin(a[1],b[1],u)];
+  for(let j=0;j<=n;j++)s.all.beam(at(j/n,-.12),at(j/n,1.16),.05,.05,'metal',ZINC);
+  for(const h of [.12,.84,1.16])s.all.bar(at(0,h),at(1,h),h===1.16?.043:.025,'metal',ZINC,6);
+  s.all.quad(at(0,.12),at(0,1.16),at(1,1.16),at(1,.12),veil,0xb4bcbb);
+  c.world.addWall(s.out(a),s.out(b),y-.5,y+1.2,false)
+}
 export function walkWest(c:Ctx){
   // Three arms used to end at one point. Cut them back to a common
   // landing, then close the exposed sides between the ends of the rails.
@@ -75,24 +94,36 @@ export function walkWest(c:Ctx){
   const loop=climb(LOOP,c.ground(...LOOP[0])+.05,y);
   loop[loop.length-1]=arm(...last,1.15);
   walkway(c,loop,{half:1.15});
-  walkway(c,[arm(WALK[1][0],WALK[1][1],1),...WALK.slice(1,15)]);
+  walkway(c,[arm(WALK[1][0],WALK[1][1],1),...WALK.slice(1,14),SEAM],{clear:TRAIL});
   s.all.prism(rim,y-.25,y,panel,GRATE,[.17,1.2,.08,0]);
   s.floor(rim,y);
-  for(let i=1;i<rim.length;i+=2){
-    const a=rim[i],b=rim[(i+1)%rim.length],n=Math.ceil(dist(a,b)/1.8);
-    const at=(u:number,h:number):V3=>[lin(a[0],b[0],u),y+h,lin(a[1],b[1],u)];
-    for(let j=0;j<=n;j++)s.all.beam(at(j/n,-.12),at(j/n,1.16),.05,.05,'metal',ZINC);
-    for(const h of [.12,.84,1.16])s.all.bar(at(0,h),at(1,h),h===1.16?.043:.025,'metal',ZINC,6);
-    s.all.quad(at(0,.12),at(0,1.16),at(1,1.16),at(1,.12),veil,0xb4bcbb);
-    c.world.addWall(s.out(a),s.out(b),y-.5,y+1.2,false)
-  }
+  for(let i=1;i<rim.length;i+=2)railing(c,s,rim[i],rim[(i+1)%rim.length],y);
+  s.done()
+}
+/** The spur over the Earth Trail to a lookout (w166554007, a viewpoint at its end), and the stair between the two.
+ * OpenStreetMap has the stair as one bent line of 6 m (w499246087). NParks' track data has its real plan: two flights of 3.8 m side by side,
+ * a landing at their south end and a link back to the spur. No source gives a height. Two flights that long rise about 4.4 m. */
+function lookout(c:Ctx){
+  const node:Pt=[-5584.51,621.96],end:Pt=[-5578.74,637.8],L=dist(node,end),u:Pt=[(end[0]-node[0])/L,(end[1]-node[1])/L];
+  // From the middle of the link's mouth: k along the spur to the lookout, o to its east side.
+  const at=(k:number,o:number):Pt=>[-5582.92+u[0]*k+u[1]*o,626.32+u[1]*k-u[0]*o],on=(k:number,o:number,y:number):Node=>[...at(k,o),y];
+  const foot=c.ground(...at(1.7,2.15))+.05,turn=foot+2.2,y=foot+4.4;
+  walkway(c,[[-5594.4,595.5,43.2],...climb([[-5593.53,597.84],node,at(-1.1,0)],43.2,y),[...end,y]],{gates:[[-5594.4,595.5,1.4],[...at(0,.94),.7]],half:.9,clear:TRAIL});
+  walkway(c,[on(1.7,2.15,foot),on(5.55,2.15,turn),on(6.25,2.15,turn),on(6.25,3.65,turn),on(5.55,3.65,turn),on(1.7,3.65,y),on(0,3.65,y),on(0,0,y)],
+    // One pair of legs carries the landing. The link has none, as the way to the foot runs below it.
+    {gates:[[...at(0,0),1.18]],steps:true,half:.65,clear:[[...at(5.9,2.15),.4],[...at(5.9,3.65),.4],[...at(0,1.83),1.9]]});
+  const s=new Site(c,end[0],end[1],0,150,0),side=(o:number):Pt=>[u[1]*o,-u[0]*o];
+  railing(c,s,side(-.94),side(.94),y);
   s.done()
 }
 export function walkMid(c:Ctx){const N:Pt=[-5598.3,585.5],E:Pt=[-5526.3,578.1];
-  walkway(c,WALK.slice(14),{gates:[[-5594.8,594.4,1.1],[-5594,596.6,1.1],[-5520.9,597,1.3],[-5338.1,706.8,2]]});
+  walkway(c,[SEAM,...WALK.slice(14)],{gates:[[-5594.8,594.4,1.1],[-5594,596.6,1.1],[-5520.9,597,1.3]]});
   walkway(c,[[-5594.4,595.5,43.2],[N[0],N[1],c.ground(...N)+.05]],{gates:[[-5594.4,595.5,1.4]],legs:0});walkway(c,[[-5520.6,598.1,48.5],[E[0],E[1],Math.max(48.5,c.ground(...E)+.05)]],{gates:[[-5520.6,598.1,1.5]]});
-  walkway(c,[[-5594.4,595.5,43.2],[-5592.4,601,43.2],[-5584.5,622,c.ground(-5584.5,622)+.3]],{gates:[[-5594.4,595.5,1.4],[-5584.5,622,1.3]],steps:true,half:.9})}
-export function walkEast(c:Ctx){walkway(c,HILL,{gates:[[-5338.1,706.8,2],[-5200.1,689.4,1.6],[-5174.4,732.8,1],[-5165.2,726.6,1],[-5172.2,657.3,1.2]]});
+  lookout(c)}
+export function walkEast(c:Ctx){
+  // Down to the Earth Trail, which passes back under the walk.
+  walkway(c,[HILL[1],[-5336.6,703,48.4],[-5332.5,704.5,c.ground(-5332.5,704.5)+.05]],{gates:[[-5338.1,706.8,1.15],[-5332.5,704.5,1.5]],half:.9});
+  walkway(c,HILL,{gates:[[-5337.7,705.9,1.05],[-5200.1,689.4,1.6],[-5174.4,732.8,1],[-5165.2,726.6,1],[-5172.2,657.3,1.2]]});
   walkway(c,climb([[-5174.5,733.8],[-5173.1,725.8],[-5164.2,726.7]],69.6,75.3),{gates:[[-5174.5,733.8,1.3],[-5164.2,726.7,1.4]],steps:true,half:.8})}
 // Alexandra Arch. The deck bows away from the arch in plan. `s` runs along it from the HortPark end, `o` to the arch's side, north-east.
 const mid=(s:number):Pt=>[1.57658e-3*s*s+.7774175*s-5975.4115,-3.454918e-3*s*s+.6834747*s+520.8894],side=(s:number):Pt=>{const x=3.15317e-3*s+.7774175,z=-6.909836e-3*s+.6834747,d=Math.hypot(x,z);return[z/d,-x/d]},DECK=(s:number)=>31.5+.35*Math.sin(Math.PI*cl((s+5)/80))-.8*cl((s-20)/54);

@@ -15,7 +15,7 @@ function every(l:Pt[],ys:number[],step:number,clear:number,f:(p:Pt,y:number,t:Pt
 /** Something to stand on, corners and all. `l` in world metres. */
 function walk(c:Ctx,l:Pt[],ys:number[],half:number){const A=beside(l,-half),B=beside(l,half);for(let i=1;i<l.length;i++){const a=l[i-1],b=l[i],L=dist(a,b),ux=(b[0]-a[0])/L,uz=(b[1]-a[1])/L,y0=ys[i-1],y1=ys[i];c.world.addSurface([A[i-1],A[i],B[i],B[i-1]],(x,z)=>y0+(y1-y0)*Math.max(0,Math.min(1,((x-a[0])*ux+(z-a[1])*uz)/L)))}}
 const PLANK:Pane=[3.4,.15,.12,0],BROWN=0x665150,GREY=0xaaa096,DARK=0x59525a,WHITE=0xd9dcd6,STEEL=0xb4b8b3,GREEN=0x9fcdb8;
-const ZIG:Pt[]=[[-2646.4,-6287.7],[-2654.6,-6285.3],[-2668.5,-6280.5],[-2671.4,-6288.6],[-2677.7,-6286.4],[-2674.5,-6277.4],[-2683.4,-6274.3],[-2686.1,-6282.1],[-2691.9,-6280.1],[-2690.2,-6275.3],[-2707.3,-6269.3],[-2708.8,-6273.6],[-2715,-6271.4],[-2712.5,-6264.4],[-2735.1,-6258.2],[-2741.9,-6258.6]];
+const ZIG:Pt[]=[[-2646.4,-6287.7],[-2654.6,-6285.3],[-2668.5,-6280.5],[-2671.4,-6288.6],[-2677.7,-6286.4],[-2674.5,-6277.4],[-2683.4,-6274.3],[-2686.1,-6282.1],[-2691.9,-6280.1],[-2690.2,-6275.3],[-2707.3,-6269.3],[-2708.8,-6273.6],[-2715,-6271.4],[-2712.5,-6264.4],[-2735.1,-6258.2],[-2740,-6258.5]];
 /** Where the way to the bandstand leaves the bridge, and the straight it leaves from. */
 const FORK:Pt=[-2699.6,-6272],ON=9,BAND:Pt=[-2694,-6257.1],TURN=-.33;
 export function bridge(c:Ctx){const s=new Site(c,BAND[0],BAND[1],0,130,DECK),{all:A,near:N,far:F}=s,l=ZIG.map(s.loc),n=l.length-1,ys=l.map((_,i)=>i&&i<n?DECK:Math.min(DECK,c.ground(...ZIG[i])+.06)),fork=s.loc(FORK),W=1.3;

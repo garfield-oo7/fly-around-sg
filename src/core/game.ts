@@ -1,7 +1,7 @@
 import {figure as merlion} from '../areas/marinabay/west/merlion';
 import {loadSurfaces,warmSurfaces} from './surf';import {asked,MERLION_PARK} from './scenes';import {loadLeaves,warmLeaves} from '../kit/leaves';import {loadWindows} from '../kit/buildings';import {loadShopWindows} from '../kit/shopwindow';
 import * as T from 'three';import {LEVEL,PHONE,SAFE} from './level';import {mark} from './boot';import {calm} from './calm';
-import {Env,loadClouds,TOD,uniforms,type TodName} from './env';import {Post} from './post';import {Air} from './air';import {Island,rest} from '../island/island';import {Fly} from './fly';import {Input} from './input';import {Player} from './player';import {AREAS} from '../areas';import {LANDMARKS} from '../landmarks';import {townS} from '../areas/town';import {southS} from '../areas/south';import type {AreaId,AreaModule,Pt,Shot} from './types';import {Signs} from '../kit/signs';
+import {Env,loadClouds,TOD,uniforms,type TodName} from './env';import {Post} from './post';import {Air} from './air';import {Island,rest} from '../island/island';import {Fly} from './fly';import {Input} from './input';import {Player} from './player';import {AREAS} from '../areas';import {LANDMARKS} from '../landmarks';import {townS} from '../areas/town';import {southS} from '../areas/south';import type {AreaId,AreaModule,Pt,Shot} from './types';import {MARGIN,patience,seek} from './arrival';import type {Destination} from './destinations';import {Signs} from '../kit/signs';
 /** Owns the frame loop and joins the parts together. */
 export class Game{
   r:T.WebGLRenderer;scene=new T.Scene();private air=new Air();cam=new T.PerspectiveCamera(58,1,.2,60000);env:Env;post:Post;input:Input;player!:Player;region?:Island;fly!:Fly;
@@ -169,34 +169,101 @@ export class Game{
     return url.href
   }
   private travelId=0;
+  /** The walk shown on Nearby. An interrupted transfer leaves the current walk in place. */
+  activeWalk?:Destination;
   /** Jump anywhere, in metres. A flight landing or a deck link also needs its hand-built area. */
   async go(x:number,z:number,h=0,up=0,pitch?:number,from?:number|'deck'){
-    if(this.lost)return;
+    if(this.lost)return false;
     const R=this.region!,id=++this.travelId;
     R.facing=h;this.onStep(.4,'Building the streets around you');
     const at=new T.Vector3(x,Math.max(2,R.height(x,z)+Math.max(up,2)),z);
-    // Floating platforms and some boardwalks arrive with the street details.
-    // Only leaving flight needs those before landing. Initial loading stages them later.
-    const detail=typeof from==='number'?'near':'base';
-    const loaded=()=>R.has(x,z,detail)&&(up>3||!R.missing(x,z,1).length);
+    // Opening has its own street and landmark stages. Once playing, keep
+    // the current view until the requested street or aerial tile is ready.
+    const landing=typeof from==='number',opening=!this.going&&!landing;
+    if(!opening)R.revive(x,z,0);
+    if(!await this.stream(at,()=>id===this.travelId,i=>{
+      const state=opening?(R.has(x,z)?'ready':'waiting'):
+        up>3?R.piece(x,z,'base'):R.surroundings(x,z,0);
+      if(state==='failed'||state==='none')return false;
+      if(state==='ready'&&(up>3||!R.missing(x,z,1).length))return true;
+      if(i>=900)return opening
+    })||id!==this.travelId||this.lost)return false;
+    // Reset to the start of the walk keeps it on the map, and so does landing from a flight.
+    const walk=this.activeWalk;
+    if(walk&&!landing&&(up>3||Math.hypot(x-walk.x,z-walk.z)>10))this.activeWalk=undefined;
+    if(up>3){
+      at.y=R.height(x,z)+up;this.fly.start(at,h,pitch??Math.min(.5,up/500))
+    }else this.arrive(x,z,h,pitch??-.02,from);
+    this.post.cut();
+    return true
+  }
+  /** Load a place while the current view stays playable, until `step` has an
+   * answer or the trip is off. `current` tells if anybody still wants it. */
+  private async stream<A>(at:T.Vector3,current:()=>boolean,step:(i:number)=>A|undefined):Promise<A|undefined>{
+    const R=this.region!;
     R.destination=at;
     try{
-      for(let i=0;i<900&&!loaded();i++){
+      for(let i=0;;i++){
+        const answer=step(i);
+        if(answer!==undefined)return answer;
         // Once live, the frame loop owns the clock and the picture. This
         // loop only feeds workers between frames while we wait for a floor.
-        if(this.going)R.approach(at,i===0);
+        if(this.going)R.approach(at,i===0,this.fly.on?this.fly.pos:this.player.pos);
         else R.update(.3,at,at);
         await rest(i%4?0:12);
-        if(this.lost||id!==this.travelId)return
+        if(this.lost||!current())return
       }
     }finally{
       if(R.destination===at)R.destination=undefined
     }
-    if(this.lost||typeof from==='number'&&!loaded())return;
-    if(up>3){
-      at.y=R.height(x,z)+up;this.fly.start(at,h,pitch??Math.min(.5,up/500))
-    }else this.arrive(x,z,h,pitch??-.02,from);
-    this.post.cut()
+  }
+  /** Travel to a place from the map. Nothing about the player or the camera
+   * changes until there is a floor to walk on, or for `up` a view to fly in.
+   * True once there. False if it could not be reached, was called off or gave
+   * way to another trip, a landing or a take-off. Asking again tries afresh. */
+  async visit(to:Destination,signal?:AbortSignal):Promise<boolean>{
+    if(this.lost||signal?.aborted||!this.able&&!this.ready)return false;
+    const R=this.region!,id=++this.travelId,flight=(to.up??0)>3;
+    const [x,z]=!flight&&to.arrival||[to.x,to.z],t=R.terrain;
+    if(!(x>=t.x0&&z>=t.z0&&x<=t.x0+t.nx*t.cell&&z<=t.z0+t.nz*t.cell))return false;
+    // Google's view has no ground of ours to land on.
+    const current=()=>id===this.travelId&&!signal?.aborted&&(flight||!this.google?.on);
+    if(!current())return false;
+    // Streets come only within `nearR` of the point asked for.
+    const reach=R.nearR>0?Math.min(160,R.nearR-MARGIN-1):160;
+    R.revive(x,z,flight?0:reach+MARGIN);
+    const turn=to.heading===undefined?undefined:to.heading*Math.PI/180;
+    const look=turn??(this.fly.on?this.fly.yaw:this.player.yaw);
+    R.facing=look;
+    const at=new T.Vector3(x,Math.max(2,R.height(x,z)+Math.max(flight?to.up!:0,2)),z);
+    const search=seek({world:R.world,piece:(a,b)=>R.piece(a,b),surroundings:(a,b,r)=>R.surroundings(a,b,r),built:(a,b)=>R.built(a,b)},
+      {x,z,deck:to.deck,exact:!!to.arrival,reach,heading:turn,marker:[to.x,to.z]}),waiting=patience(30000);
+    // Some places are best seen from the opposite pavement. While the streets
+    // load, give the building at the pin a chance to appear too. The safety
+    // checks at our feet still run in full, even if that view is slow.
+    const view=to.arrival&&Math.hypot(x-to.x,z-to.z)>MARGIN?patience(2800):undefined;
+    const spot=await this.stream(at,current,()=>{
+      if(!waiting())return null;
+      if(flight){
+        const sky=R.piece(x,z,'base');
+        return sky==='waiting'?undefined:sky==='ready'?{x,y:R.height(x,z)+to.up!,z,way:look}:null
+      }
+      if(view?.()&&R.awaitingView(to.x,to.z))return undefined;
+      for(const until=performance.now()+4;performance.now()<until;){
+        const next=search.next();
+        if(next.done)return next.value;
+        if(next.value==='wait')break
+      }
+    });
+    if(!spot||this.lost||!current())return false;
+    this.activeWalk=to.trail?to:undefined;
+    if(flight)this.fly.start(at.set(spot.x,spot.y,spot.z),look,Math.min(.5,to.up!/500));
+    else{
+      this.fly.on=false;
+      this.player.teleport(spot.x,spot.z,spot.way,-.02,spot.y)
+    }
+    this.post.cut();
+    return true
   }
   private arrive(x:number,z:number,h:number,pitch:number,from?:number|'deck'){
     const R=this.region!,W=R.world;
@@ -224,11 +291,17 @@ export class Game{
     const f=this.fly,p=this.player;
     if(!f.on){f.start(this.cam.position.clone().setY(this.cam.position.y+2),p.yaw,p.pitch);return}
     const R=this.region!,{x,y,z}=f.pos;
-    if(!R.has(x,z,'near')||R.missing(x,z,1).length)return this.go(x,z,f.yaw,0,.13,y);
+    if(R.surroundings(x,z,0)!=='ready'||R.missing(x,z,1).length)return this.go(x,z,f.yaw,0,.13,y);
     this.arrive(x,z,f.yaw,.13,y)
   }
   /** The nearest spot out of doors with room to stand, looking outwards in a spiral. */
   private open(x:number,z:number):[number,number]{const R=this.region!;for(let r=0,a=0;r<160;a+=.7,r=a*2.2){const X=x+Math.cos(a)*r,Z=z+Math.sin(a)*r,y=R.stand(X,Z);if(y===null||R.built(X,Z)||R.world.landingAt(X,Z)?.roof===false)continue;const q=R.world.resolve(X,Z,y,.32);if(Math.hypot(q[0]-X,q[1]-Z)<.02)return[X,Z]}return[x,z]}
+  /** Opening a map drops the current stride or flight momentum, even while the map module loads. */
+  stopMotion(){
+    this.player.speed=0
+    this.player.goal=null
+    this.fly.stop()
+  }
   // The phone atlas is opaque. Continue streaming and advancing time, but
   // leave the water and final picture alone until they can be seen again.
   private atlasOpen=false;
@@ -263,7 +336,7 @@ export class Game{
     }finally{scene.matrixWorldAutoUpdate=auto}
     this.info={calls:this.r.info.render.calls,tris:this.r.info.render.triangles};this.input.endFrame()}
   /** Hooks for the checks in scripts/check. */
-  api={game:this,three:async()=>T,ready:()=>this.ready,able:()=>this.able,areas:()=>AREAS.map(a=>({id:a.id,name:a.name,routes:a.routes,shots:a.shots,landmarks:a.landmarks})),travel:async(a:AreaId)=>{const m=AREAS.find(x=>x.id===a)!;await this.go(m.spawn.x,m.spawn.z,m.spawn.heading,0,m.spawn.pitch)},go:(x:number,z:number,h?:number,up?:number)=>this.go(x,z,h,up),latlon:(a:number,b:number)=>this.region!.fromLatLon(a,b),fly:(v:boolean)=>{if(v!==this.fly.on)this.toggleFly()},pos:()=>({...this.player.pos,area:this.region!.areaAt(this.player.pos.x,this.player.pos.z)?.id,flying:this.fly.on,heading:this.player.heading,speed:this.player.speed}),teleport:(x:number,z:number,h?:number)=>this.player.teleport(x,z,h),goal:(x:number,z:number,run=false)=>{this.player.autoRun=run;this.player.goal=[x,z]},atGoal:()=>!this.player.goal,
+  api={game:this,three:async()=>T,ready:()=>this.ready,able:()=>this.able,areas:()=>AREAS.map(a=>({id:a.id,name:a.name,routes:a.routes,shots:a.shots,landmarks:a.landmarks})),travel:async(a:AreaId)=>{const m=AREAS.find(x=>x.id===a)!;await this.go(m.spawn.x,m.spawn.z,m.spawn.heading,0,m.spawn.pitch)},go:(x:number,z:number,h?:number,up?:number)=>this.go(x,z,h,up),visit:(to:Destination,signal?:AbortSignal)=>this.visit(to,signal),latlon:(a:number,b:number)=>this.region!.fromLatLon(a,b),fly:(v:boolean)=>{if(v!==this.fly.on)this.toggleFly()},pos:()=>({...this.player.pos,area:this.region!.areaAt(this.player.pos.x,this.player.pos.z)?.id,flying:this.fly.on,heading:this.player.heading,speed:this.player.speed}),teleport:(x:number,z:number,h?:number)=>this.player.teleport(x,z,h),goal:(x:number,z:number,run=false)=>{this.player.autoRun=run;this.player.goal=[x,z]},atGoal:()=>!this.player.goal,
     shot:(s:Shot|null)=>{this.shot=s;this.post.cut();if(s?.fov){this.cam.fov=s.fov}else this.cam.fov=58;this.cam.updateProjectionMatrix();if(s?.tod!==undefined)this.env.set(s.tod)},time:(h:number|TodName)=>this.env.set(typeof h==='number'?h:TOD[h]),hideSigns:(v:boolean)=>{Signs.hidden=v},quality:(q:'smooth'|'cinematic')=>this.setQuality(q),
     /** Wait until everything the view asks for is built. */
     settle:async(ms=25000)=>{const t0=performance.now();let calm=0;while(performance.now()-t0<ms){await new Promise(r=>requestAnimationFrame(r));calm=this.region!.idle?calm+1:0;if(calm>25)break}return Math.round(performance.now()-t0)},

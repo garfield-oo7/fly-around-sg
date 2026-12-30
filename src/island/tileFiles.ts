@@ -1,3 +1,5 @@
+import {request} from '../core/request.ts';
+
 /** Estate footprints and shop names each have one index and a file only on
     tiles with data. Missing optional data is fine for an ordinary request. */
 export function tileLayer<T>(folder:string,empty:()=>T){
@@ -6,8 +8,12 @@ export function tileLayer<T>(folder:string,empty:()=>T){
     const m=url.match(/^(.*\/)t\/([^/]+)\.gz/);
     if(!m)return empty();
     const dir=m[1]+folder+'/';
-    const get=(key:string)=>fetch(dir+key+'.json').then(r=>r.ok?r.json():null).catch(()=>null);
-    index??=get('index').then(list=>new Set<string>(list??[]));
+    const get=(key:string)=>request(dir+key+'.json',async r=>r.ok?r.json():null,4000).catch(()=>null);
+    index??=get('index').then(list=>{
+      // Share a valid empty index, but let the next tile retry a failed one.
+      if(!Array.isArray(list)){index=undefined;return new Set<string>()}
+      return new Set<string>(list)
+    });
     if(!(await index).has(m[2]))return empty();
     const data=await get(m[2]);
     return data??empty()

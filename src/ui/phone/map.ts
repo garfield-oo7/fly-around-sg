@@ -1,66 +1,18 @@
 import type {Game} from '../../core/game'
-import {PLACES} from '../../core/scenes'
 import type {Pt} from '../../core/types'
-import {cartography,sea} from './cartography'
-import {icon,type PhoneActions} from './shared'
+import {cartography} from './cartography'
+import {gestures} from './gestures'
+import {overview} from './overview'
+import {clamp,cropLabels,drawCursor,drawTrail,prep,type Chart,type Context,type Project} from './pen'
+import {createSearch,type Search} from './search'
+import {button,type MapActions} from './shared'
 import './map.css'
 
-type Chart=ReturnType<typeof cartography>
-type Context=CanvasRenderingContext2D
-type Project=(x:number,z:number)=>Pt
-const clamp=(x:number,min:number,max:number)=>Math.max(min,Math.min(max,x))
 const directions='N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW'.split(' ')
 function bearing(yaw:number){
   const a=(yaw*180/Math.PI%360+360)%360
   return String(Math.round(a)%360).padStart(3,'0')+'° '+directions[Math.round(a/22.5)%16]
 }
-function prep(canvas:HTMLCanvasElement){
- const w=canvas.clientWidth,h=canvas.clientHeight,s=2
- if(!w||!h)return
- if(canvas.width!==w*s||canvas.height!==h*s){canvas.width=w*s;canvas.height=h*s}
- const c=canvas.getContext('2d',{alpha:false})!
- c.setTransform(s,0,0,s,0,0)
- c.fillStyle=sea;c.fillRect(0,0,w,h)
- c.imageSmoothingQuality='high'
- return {w,h,c}
-}
-function drawCursor(c:Context,x:number,y:number,a:number,size=11){
- c.save();c.translate(x,y);c.rotate(a);c.scale(size/11,size/11)
- const fan=c.createRadialGradient(0,0,1,0,0,40)
- fan.addColorStop(0,'#ffe7c781');fan.addColorStop(1,'#fbe4bc00')
- c.beginPath();c.moveTo(0,0);c.arc(0,0,41,-2.13,-1.01);c.closePath();c.fillStyle=fan;c.fill()
- c.shadowColor='#0a111fbc';c.shadowBlur=5;c.shadowOffsetY=1.3
- c.beginPath();c.moveTo(0,-11);c.lineTo(8,8);c.lineTo(0,4.7);c.lineTo(-8,8);c.closePath()
- c.lineJoin='round';c.lineWidth=2.35;c.strokeStyle='#ffffff';c.fillStyle='#f45d4f';c.fill();c.stroke()
- c.restore()
-}
-function cropLabels(c:Context,sites:Chart["sites"],names:ReturnType<Chart["draw"]>,screen:Project,w:number,h:number,origin:Pt,scale:number,wide:boolean){
- const used:number[][]=[],seen=new Set()
- const place=(name:string,kind:string,x:number,z:number)=>{
-  if(seen.has(name))return
-  const [sx,sy]=screen(x,z),small=kind==='road',station=kind==='mrt'
-  if(sx<0||sy<0||sx>w||sy>h)return
-  c.font=(small?'500 11.5px':'650 12px')+' -apple-system, BlinkMacSystemFont, Arial'
-  const t=station?name+' MRT':name,n=c.measureText(t).width/2+3
-  const y=sy+(small?0:14)
-  if(sx<n+10||sx>w-10-n||y>(wide?h-44:h-53)||y<17)return
-  const box=[sx-n,y-(small?9:21),sx+n,y+9]
-  if(Math.abs(sx-origin[0])<n+20&&Math.abs(y-origin[1])<29)return
-  if(wide? (sx+n>w-213&&y<76)||(sx+n>w*.35&&y>h-92) : (sx+n>w-77&&y<224)||y>h-91)return
-  if(used.some(([a,b,g,d])=>box[0]<g+8&&box[2]>a-8&&box[1]<d+6&&box[3]>b-6))return
-  if(!small){
-   c.beginPath();c.arc(sx,sy,3.8,0,Math.PI*2);c.fillStyle=station?'#6fdfcf':'#ffcd73';c.fill()
-   c.strokeStyle='#152c37';c.lineWidth=1.6;c.stroke()
-  }
-  c.lineJoin='round';c.lineWidth=3.75;c.strokeStyle='#193241f2'
-  c.fillStyle=small?'#edf1ec':station?'#b0f8da':'#ffe3af'
-  c.textAlign='center';c.textBaseline='middle';c.strokeText(t,sx,y);c.fillText(t,sx,y)
-  used.push(box);seen.add(name)
- }
- for(const kind of ['landmark','mrt','town'])for(const p of sites)if(p.k===kind)place(p.n,p.k,p.x,p.z)
- for(let g=4;g>=0;g--)for(const [name,grade,x,z,l]of names)if(grade===g&&l*scale>20)place(name,'road',x,z)
-}
-
 function compass(c:Context,w:number,h:number,theta:number,sites:Chart['sites'],screen:Project,origin:Pt){
   const g=c.createRadialGradient(w/2,h/2,w*.12,w/2,h/2,w*.51)
   g.addColorStop(0,'#07121c00');g.addColorStop(1,'#03182760')
@@ -80,17 +32,7 @@ function compass(c:Context,w:number,h:number,theta:number,sites:Chart['sites'],s
   c.font='700 '+(size*1.31)+'px -apple-system, Arial';c.textAlign='center';c.textBaseline='middle';c.fillStyle='#fff';c.fillText('N',nx,ny+.6)
 }
 
-function button(symbol:string,label:string,run:()=>void,text=''){
-  const b=document.createElement('button')
-  b.type='button'
-  b.setAttribute('aria-label',label)
-  b.innerHTML=icon(symbol)
-  if(text)b.append(text)
-  b.onclick=run
-  return b
-}
-
-export function createMap(game:Game,actions:PhoneActions){
+export function createMap(game:Game,actions:MapActions){
   const mini=document.createElement('button')
   mini.type='button'
   mini.className='mini-map'
@@ -99,7 +41,7 @@ export function createMap(game:Game,actions:PhoneActions){
   mini.onclick=()=>actions.map()
   const dial=mini.querySelector('canvas')!,dir=mini.querySelector('span')!
   let chart:Chart|undefined,north=false,zoom=1,last=''
-  let overviewImage:HTMLImageElement|undefined
+  let search:Search|undefined
   let panel:{canvas:HTMLCanvasElement;draw:(chart:Chart)=>void}|undefined
   let start:Pt
   const trail:Pt[]=[]
@@ -126,7 +68,7 @@ export function createMap(game:Game,actions:PhoneActions){
       trail.push([x,z])
       if(trail.length>512)trail.shift()
     }
-    const key=[x,z,yaw,game.fly.on,game.fly.on?game.fly.up:0,canvas.clientWidth,canvas.clientHeight,chart.revision].join('/')
+    const key=[x,z,yaw,game.fly.on,game.fly.on?game.fly.up:0,game.activeWalk?.id,canvas.clientWidth,canvas.clientHeight,chart.revision].join('/')
     if(last===key)return
     last=key
     if(panel)panel.draw(chart)
@@ -150,8 +92,11 @@ export function createMap(game:Game,actions:PhoneActions){
     const origin=screen(x,z)
     c.save();c.translate(w/2,h/2+bias);c.rotate(theta);c.scale(scale,scale);c.translate(-px,-pz)
     const names=map.draw(c,px,pz,large?span()/2+14:width*.64,scale,!large)
+    if(game.activeWalk?.trail)drawTrail(c,game.activeWalk.trail,scale,!large)
     c.restore()
-    if(large)cropLabels(c,map.sites,names,screen,w,h,origin,scale,w>h)
+    if(large)cropLabels(c,map.sites,names,screen,w,h,scale,(a,b,n)=>
+      Math.abs(a-origin[0])<n+20&&Math.abs(b-origin[1])<29||
+      (w>h?b>h-44||a+n>w-213&&b<76||a+n>w*.35&&b>h-92:b>h-91||a+n>w-77&&b<224))
     else compass(c,w,h,theta,map.sites,screen,origin)
     const distance=Math.hypot(x-start[0],z-start[1])
     if(distance>1||trail.length>2){
@@ -169,9 +114,11 @@ export function createMap(game:Game,actions:PhoneActions){
     return {scale,theta,distance}
   }
 
-  function open(host:HTMLElement){
+  /** `find` puts the cursor in the search field. `city` starts on the whole island. */
+  function open(host:HTMLElement,find=false,city=false){
     const atlas=document.createElement('section')
     atlas.className='atlas local'
+    atlas.tabIndex=-1
     atlas.setAttribute('role','dialog')
     atlas.setAttribute('aria-modal','true')
     atlas.setAttribute('aria-label','Singapore map')
@@ -182,10 +129,40 @@ export function createMap(game:Game,actions:PhoneActions){
     const close=button('close','Close map',()=>actions.close())
     close.className='map-x'
     atlas.querySelector('.selection')!.append(near,island)
-    atlas.querySelector('.map-head')!.append(close)
+    let frame=0,whole:ReturnType<typeof overview>|undefined
+    const field=search=createSearch({
+      here:()=>pose().pos,
+      visit:(to,signal)=>game.visit(to,signal),
+      arrived:actions.arrived,
+      changed:reason=>whole?.sync(reason),
+      entered:()=>show(true),
+      leave:()=>whole?.first()
+    })
+    const head=atlas.querySelector('.map-head')!
+    head.prepend(field.form)
+    head.append(close)
     host.append(atlas)
-    let frame=0
+    // A software keyboard covers the page without changing its size. Keep the rows above it, and give them the
+    // map's room while that leaves too little for both.
+    const seen=window.visualViewport
+    function fold(){
+      const covered=seen&&seen.scale<1.05?Math.max(0,innerHeight-seen.height-seen.offsetTop):0
+      atlas.style.setProperty('--covered',covered+'px')
+      // A short viewport alone says nothing about the keyboard. A landscape
+      // phone with a hardware keyboard still has room for the map beside the list.
+      const editing=document.activeElement===field.input
+      atlas.classList.toggle('typing',editing&&(covered>48||innerHeight<240)&&innerHeight-covered<520)
+    }
+    seen?.addEventListener('resize',fold)
+    seen?.addEventListener('scroll',fold)
+    addEventListener('resize',fold)
+    field.input.addEventListener('focus',fold)
+    field.input.addEventListener('blur',fold)
     function show(city:boolean){
+      if(panel&&city===!!whole)return
+      whole?.stop()
+      whole=undefined
+      if(!city)field.clear()
       atlas.className=city?'atlas island':'atlas local'
       view.className=city?'island-view':'local-view'
       near.setAttribute('aria-pressed',String(!city))
@@ -194,20 +171,37 @@ export function createMap(game:Game,actions:PhoneActions){
       view.replaceChildren()
       if(panel)panel.canvas.width=panel.canvas.height=0
       if(city)chart?.stop()
-      panel=city?overview(view):nearby()
+      if(city)panel=whole=overview(view,game,actions,field,refresh)
+      else panel=nearby()
+      if(whole)listen(whole.keys)
       refresh()
+    }
+    /** Keys for the map itself. The search field and the lists keep theirs. */
+    function listen(keys:Record<string,()=>void>){
+      atlas.onkeydown=e=>{
+        if(e.altKey||e.ctrlKey||e.metaKey||!keys[e.code]||(e.target as Element).closest('.map-search,.island-scroll'))return
+        e.preventDefault()
+        if(e.code!=='KeyN'||!e.repeat)keys[e.code]()
+      }
     }
     function nearby(){
       view.innerHTML='<canvas class="nearby" aria-label="Drag to pan across nearby streets" tabindex="0"></canvas><div class="map-scale"></div><div class="map-actions"></div><div class="position"><div class="local-name"><b></b><small></small></div></div>'
       const canvas=view.querySelector('canvas')!,scaleNode=view.querySelector<HTMLElement>('.map-scale')!
-      let dx=0,dz=0,grab:PointerEvent|undefined
+      let dx=0,dz=0,pinch=1
       function change(delta:number){zoom=clamp(zoom+delta,0,4);refresh()}
       const orient=button('up','Use north up',()=>{north=!north;refresh()})
       orient.className='north-switch';orient.dataset.act='north'
       const plus=button('plus','Zoom in',()=>change(1)),minus=button('minus','Zoom out',()=>change(-1))
       const centre=button('pin','Centre map on me',()=>{dx=dz=0;refresh()})
       view.querySelector('.map-actions')!.append(orient,plus,minus,centre)
-      view.querySelector('.position')!.append(button('reset','Return to the starting view',actions.reset,'Reset'))
+      const clear=button('close','Hide walking route',()=>{
+        game.activeWalk=undefined
+        canvas.focus({preventScroll:true})
+        refresh()
+      })
+      clear.className='end-walk'
+      view.querySelector('.position')!.append(clear)
+      if(actions.reset)view.querySelector('.position')!.append(button('reset','Return to the starting view',actions.reset,'Reset'))
       function pan(u:number,v:number){
         const a=north?0:pose().yaw,ratio=Math.hypot(canvas.clientWidth,canvas.clientHeight)/span()
         dx-=(u*Math.cos(a)-v*Math.sin(a))/ratio
@@ -216,26 +210,17 @@ export function createMap(game:Game,actions:PhoneActions){
         dx/=bound;dz/=bound
         if(!frame)frame=requestAnimationFrame(()=>{frame=0;refresh()})
       }
-      canvas.onpointerdown=e=>{
-        if(grab||e.button!==0)return
-        e.preventDefault();canvas.setPointerCapture(e.pointerId);grab=e
-      }
-      canvas.onpointermove=e=>{
-        if(grab?.pointerId!==e.pointerId)return
-        pan(e.clientX-grab.clientX,e.clientY-grab.clientY)
-        grab=e
-      }
-      canvas.onlostpointercapture=()=>{grab=undefined}
-      canvas.onwheel=e=>{e.preventDefault();change(-Math.sign(e.deltaY))}
-      const keys:Record<string,()=>void>={
+      // Five fixed scales, so a pinch or a wheel adds up to one step at a time.
+      gestures(canvas,{pan,zoom(factor){
+        pinch*=factor
+        if(pinch<1.5&&pinch>1/1.5)return
+        change(pinch>1?1:-1)
+        pinch=1
+      }})
+      listen({
         ArrowLeft:()=>pan(42,0),ArrowRight:()=>pan(-42,0),ArrowUp:()=>pan(0,42),ArrowDown:()=>pan(0,-42),
         Equal:()=>plus.click(),Minus:()=>minus.click(),KeyN:()=>orient.click(),Home:()=>centre.click()
-      }
-      atlas.onkeydown=e=>{
-        if(e.altKey||e.ctrlKey||e.metaKey||!keys[e.code])return
-        e.preventDefault()
-        if(e.code!=='KeyN'||!e.repeat)keys[e.code]()
-      }
+      })
       function draw(map:Chart){
         const d=local(map,canvas,dx,dz)
         if(!d)return
@@ -248,15 +233,28 @@ export function createMap(game:Game,actions:PhoneActions){
         centre.classList.toggle('away',Math.hypot(dx,dz)>1)
         const metres=[5,10,20,25,50,100,200,250,500,1000].filter(m=>m*scale<=86).at(-1)??5
         scaleNode.textContent=metres+' m';scaleNode.style.setProperty('--length',metres*scale+'px')
-        view.querySelector('b')!.textContent=actions.placeName()
+        const walk=game.activeWalk
+        clear.hidden=!walk
+        view.querySelector('b')!.textContent=walk?.name??actions.placeName()
+        const route=walk?.trail
         const mode=game.fly.on?Math.round(game.fly.up)+' m':'Walking'
-        view.querySelector('small')!.textContent=bearing(pose().yaw)+' · '+mode+' · '+Math.round(distance)+' m from start'
+        view.querySelector('small')!.textContent=route
+          ? (route.from===route.to?'Loop from ':'To ')+route.to
+          : bearing(pose().yaw)+' · '+mode+(actions.reset?' · '+Math.round(distance)+' m from start':'')
       }
       return {canvas,draw}
     }
-    show(false)
+    show(city&&(!game.activeWalk||find))
+    if(find)field.input.focus({preventScroll:true})
     return ()=>{
+      // A trip still under way ends here: closing the map is a way to call it off.
+      field.dispose()
+      search=undefined
+      seen?.removeEventListener('resize',fold)
+      seen?.removeEventListener('scroll',fold)
+      removeEventListener('resize',fold)
       cancelAnimationFrame(frame)
+      whole?.stop()
       chart?.stop()
       if(panel)panel.canvas.width=panel.canvas.height=0
       panel=undefined;last=''
@@ -264,70 +262,9 @@ export function createMap(game:Game,actions:PhoneActions){
     }
   }
 
-  function overview(view:HTMLElement){
-    view.innerHTML='<div class="island-crop"><canvas aria-label="Tap a dot to highlight a destination in the list"></canvas></div><div class="island-scroll"><div class="place-label">Choose a destination</div></div>'
-    const canvas=view.querySelector('canvas')!,list=view.querySelector<HTMLElement>('.island-scroll')!
-    if(!overviewImage){
-      overviewImage=new Image()
-      overviewImage.onload=()=>{if(panel)refresh()}
-      overviewImage.onerror=()=>{overviewImage=undefined}
-      overviewImage.src='/menu/singapore.webp'
-    }
-    const current=actions.placeIndex()
-    let selected=current,points:Pt[]=[]
-    const rows=PLACES.map(({id,name},i)=>{
-      const b=button(i===current?'check':'next','Go to '+name,()=>actions.place(i))
-      b.className='goto'
-      if(i===current)b.setAttribute('aria-current','location')
-      const image=document.createElement('img'),label=document.createElement('span')
-      image.alt='';image.src='/menu/'+id+'.webp';label.textContent=name
-      b.prepend(image,label);list.append(b)
-      return b
-    })
-    canvas.onclick=e=>{
-      const box=canvas.getBoundingClientRect()
-      let distance=27,hit=-1
-      points.forEach(([u,v],i)=>{
-        const d=Math.hypot(e.clientX-box.left-u,e.clientY-box.top-v)
-        if(d<distance){distance=d;hit=i}
-      })
-      if(hit<0)return
-      selected=hit
-      rows.forEach((b,i)=>b.classList.toggle('highlighted',i===selected))
-      const row=rows[selected]
-      list.scrollTop=Math.max(0,row.offsetTop-(list.clientHeight-row.offsetHeight)/2)
-      row.focus({preventScroll:true})
-      refresh()
-    }
-    function draw(map:Chart){
-      const d=prep(canvas)
-      if(!d)return
-      const {c,w,h}=d,region=game.region!,{nx,nz,x0,z0,cell}=region.terrain
-      const scale=Math.min((w-17)/(nx*cell),(h-12)/(nz*cell))
-      const ox=w/2-(x0+nx*cell/2)*scale,oz=h/2-(z0+nz*cell/2)*scale
-      const point:Project=(x,z)=>[ox+x*scale,oz+z*scale]
-      c.save();c.translate(ox,oz);c.scale(scale,scale)
-      if(overviewImage?.naturalWidth)c.drawImage(overviewImage,x0,z0,nx*cell,nz*cell)
-      else map.terrain(c)
-      c.restore()
-      points=PLACES.map(p=>point(...region.fromLatLon(p.lat,p.lon)))
-      points.forEach(([x,y])=>{
-        c.beginPath();c.arc(x,y,3.25,0,Math.PI*2);c.fillStyle='#ffdda0';c.fill()
-        c.strokeStyle='#162b39';c.lineWidth=1.5;c.stroke()
-      })
-      const {pos,yaw}=pose(),loc=point(pos.x,pos.z)
-      drawCursor(c,...loc,yaw,10)
-      const here=selected<0,pick=here?loc:points[selected]
-      if(!here){
-        c.beginPath();c.arc(...pick,6.5,0,Math.PI*2);c.strokeStyle='#ffda89';c.lineWidth=1.6;c.stroke()
-      }
-      c.fillStyle=here?'#f2fbff':'#ffda89';c.strokeStyle='#102534dc';c.lineWidth=4;c.lineJoin='round'
-      c.font='650 12.5px -apple-system,Arial';c.textAlign='center'
-      const label=PLACES[selected]?.name??actions.placeName(),bw=c.measureText(label).width/2+8
-      const u=clamp(pick[0],bw,w-bw),v=pick[1]>h-25?pick[1]-17:pick[1]+23
-      c.strokeText(label,u,v);c.fillText(label,u,v)
-    }
-    return {canvas,draw}
-  }
-  return {mini,update,open,resetTrip}
+  return {mini,update,open,resetTrip,
+    restore:(query:string,submit:boolean)=>search?.restore(query,submit),
+    /** True when Escape had something to undo in the search. */
+    escape:()=>search?.escape()??false,
+    find:()=>search?.input.focus({preventScroll:true})}
 }

@@ -122,7 +122,7 @@ def tile(i, j, areas, land):
     if As: T['a'] = As
     m = 96; bx = box(ox - m, oz - m, ox + TILE + m, oz + TILE + m); ls = [q for g in land for q in polys(clip(g, *bx.bounds))]
     cov = sum(p.area for p in ls) / bx.area
-    T['land'] = 1 if cov > .99999 else 0 if not ls else [d for d in (poly_dm(p, ox, oz) for p in ls) if d]
+    T['land'] = 1 if cov > .99999 else 0 if not ls else [d for p in ls for d in land_dm(p, ox, oz)]
     for q in T.get('r', []):
         if q['id'] in D['rin'].get((i, j), ()): q['in'] = 1
     for src in ('lta', 'tree', 'rd'):

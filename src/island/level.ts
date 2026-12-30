@@ -1,7 +1,13 @@
 import {canalBanks,simeiGrade,tampinesGrade} from './bedokPIE';
 import {ordBanks} from './ord';
+import {batokBank} from './batokCanal';
+import {dewBank} from './dewCrossing';
 import {cityLanding} from './cityPlaza';
+import {woodlandsGrade} from './woodlandsStation';
 import {houses,strand} from './strand';import type {RegionData,TerrainData} from '../core/types';import {clamp,segDist,smooth} from '../core/geo';import {OPEN} from './pools';import {lakeside} from '../core/ground';
+import {tengahYard} from './tengah';
+import {springleafBank} from './springleaf';
+import {coneyBank} from './coneyWalks';
 const EDGE=96,CELL=4,N=(512+EDGE*2)/CELL+1;
 /** Roads are built level from side to side, and the 30 m height survey is not. Gives a finer grid for one tile in which every road takes the
     averaged height of its own centreline, eased into the land beside it. Depends only on what lies within 24 m, so neighbouring tiles agree. */
@@ -40,6 +46,8 @@ export function levelled(T:TerrainData,d:RegionData,ox=0,oz=0):Levelled{
     for(let i=0;i<count;i++){const o=active[i],l=A[o-1],q=A[o+1],u=A[o-N],v=A[o+N];B2[o]=l>.5&&q>.5&&u>.5&&v>.5?(A[o]+l+q+u+v)*.2:A[o]}
     const t=A;A=B2;B2=t}
   if(ox===9216&&(oz===-6144||oz===-5632))canalBanks(A,oz,N,CELL,EDGE);
+  batokBank(A,ox,oz,N,CELL,EDGE);
+  dewBank(A,ox,oz,N,CELL,EDGE);
   // Meet the two southbound CTE ramps across the outer wheel tracks.
   if(ox===512&&oz===-5120){
     for(const [x,z,h] of [[200,244,11.97],[204,244,11.97],[216,244,11.38],[216,248,11.39]]){
@@ -74,6 +82,7 @@ export function levelled(T:TerrainData,d:RegionData,ox=0,oz=0):Levelled{
   if(ox===9728&&oz===-6656)simeiGrade(A,N,CELL,EDGE);
   if(ox===10240&&oz===-6656)tampinesGrade(A,N,CELL,EDGE);
   clarkeQuay(A,ox,oz);
+  woodlandsGrade(A,ox,oz,N,CELL,EDGE);
   artSchoolCourt(A,ox,oz);
   portsdown(A,ox,oz);
   // International Road. Meet both bridge ends across the full carriageways
@@ -161,7 +170,12 @@ export function levelled(T:TerrainData,d:RegionData,ox=0,oz=0):Levelled{
       A[o]+=(bankTop-A[o])*(1-smooth(6,20,e))*smooth(-9400,-9384,oz+z)
     }
   }
-  const cut=Float32Array.from(A);shores(A,D,d);const low=strand(A,D,d,ox,oz,EDGE,CELL,N);for(let o=0;o<N*N;o++)cut[o]-=A[o];
+  const cut=Float32Array.from(A);
+  // Recorded in `cut`, so the playgrounds and courts of the estate come down with the hill.
+  tengahYard(A,ox,oz,N,CELL,EDGE);
+  shores(A,D,d);const low=strand(A,D,d,ox,oz,EDGE,CELL,N);for(let o=0;o<N*N;o++)cut[o]-=A[o];
+  springleafBank(A,ox,oz,N,CELL,EDGE);
+  coneyBank(A,ox,oz,N,CELL,EDGE);
   return{...T,low,x0:-EDGE,z0:-EDGE,cell:CELL,nx:N,nz:N,heights:A as any,road:D,cut}}
 /** `road` is metres to the nearest road's edge, `cut` how far the land was lowered beside water. */
 export interface Levelled extends TerrainData{road:Float32Array;cut:Float32Array}

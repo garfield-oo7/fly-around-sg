@@ -164,7 +164,7 @@ function bridges(d:RegionData,g:Ground,w:World,b:Batcher,skip:Set<string>,{pierT
     const walk={r,line:r.pts,ys:r.y,W:((r.width||3)+.6)/2};
     walks.push(walk)
   }
-  const joints=footbridgeJoints(walks,b,w,adjoining);
+  const joints=footbridgeJoints(walks,b,w,adjoining,openings);
   if(adjoining?.length)for(const {r,line,ys,W} of walks)
     if(adjoining.includes(r))footways.push({line,ys,W});
   for(const deck of built)for(const h of joints.get(deck.r)??[deck]){
@@ -208,11 +208,11 @@ function bridges(d:RegionData,g:Ground,w:World,b:Batcher,skip:Set<string>,{pierT
     const bends=line.length>2&&(foot||r.pavedBends)?(fitBends?'split':'corners'):undefined;
     w.addStrip(line,2*W,ys,r.solidDeck?D:undefined,bends);
     if(foot)footways.push({line,ys,W});
-    if(!foot&&plan)for(const pier of plan(r,line,W,(x,z)=>nearY(line,ys,x,z)))support(pier,W,b,w)
+    if(!foot&&plan)for(const pier of plan(r,line,W,(x,z)=>nearY(line,ys,x,z)))support(pier,W,b,w,site??g)
   }
   return {paved:all,footways}
 }
-function support({at:p,y,radius:c,legs}:Pier,W:number,b:Batcher,w:World){
+function support({at:p,y,radius:c,legs}:Pier,W:number,b:Batcher,w:World,g:PierSite){
   const h=p.h,cos=Math.cos(h),sin=Math.sin(h);
   const left=Math.min(-W*.525,...legs.map(l=>l.offset-1.4*c));
   const right=Math.max(W*.525,...legs.map(l=>l.offset+1.4*c));
@@ -222,14 +222,19 @@ function support({at:p,y,radius:c,legs}:Pier,W:number,b:Batcher,w:World){
   b.box(right-left,shifted ? .76 : .85,c*1.9,'concrete',0x9b978e,{x:p.x+cos*mid,z:p.z+sin*mid,y:cap,h});
   if(!shifted)for(const e of [-.36,.36])b.box(.7,.14,.6,'metal',0x3a3c3d,{x:p.x+cos*e*W,z:p.z+sin*e*W,y:y-1.38,h});
   for(const {x,z,foot} of legs){
-    const bottom=foot-.45,H=cap+.06-bottom;
-    b.add(new T.CylinderGeometry(1,1.04,H,18),'concrete',0x938f86,{x,z,y:bottom+H/2,h,s:[c*1.35,1,c*.85]});
-    b.add(new T.CylinderGeometry(1.3,.98,.55,18),'concrete',0x98948b,{x,z,y:cap-.15,h,s:[c*1.5,1,c*.95]});
+    // Check the full base only after choosing the shaft. On a bank the downhill
+    // edge can hang in the air even with the centre sunk below grade.
+    let base=foot;
     const outline:Pt[]=[];
     for(let i=0;i<18;i++){
       const t=i*Math.PI/9,a=Math.sin(t)*1.35*c*1.04,v=Math.cos(t)*.85*c*1.04;
-      outline.push([x+cos*a-sin*v,z+sin*a+cos*v])
+      const u=x+cos*a-sin*v,r=z+sin*a+cos*v;
+      outline.push([u,r]);
+      base=Math.min(base,g.shore(u,r)<0?-3:g.height(u,r))
     }
+    const bottom=base-.45,H=cap+.06-bottom;
+    b.add(new T.CylinderGeometry(1,1.04,H,18),'concrete',0x938f86,{x,z,y:bottom+H/2,h,s:[c*1.35,1,c*.85]});
+    b.add(new T.CylinderGeometry(1.3,.98,.55,18),'concrete',0x98948b,{x,z,y:cap-.15,h,s:[c*1.5,1,c*.95]});
     w.addPoly(outline,bottom,cap)
   }
 }

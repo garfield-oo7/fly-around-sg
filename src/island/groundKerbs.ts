@@ -71,8 +71,21 @@ export function groundWalls(t:RawTile,roads:Road[]){
       bores.some(r=>r.pts.some((b,i)=>i>0&&segDist(x,z,r.pts[i-1],b)<20))));
   }
   // Leave the surveyed banks intact beyond the path and the wall's half-width.
-  const paths=t.i===-24&&(t.j===-13||t.j===-12)?['w229878268','w1391514624','w1587215636']:
-    t.i===-33&&t.j===-8?['w905692473']:null;
+  // Thomson Road, tile -6_-13: the wall is older than the Lornie Park Connector, which passes the foot of the footbridge here.
+  const paths=t.i===-6&&t.j===-13?['w660615484']:t.i===-24&&(t.j===-13||t.j===-12)?['w229878268','w1391514624','w1587215636']:
+    t.i===-33&&t.j===-8?['w905692473']:
+    // Anak Bukit Flyover. The survey draws its edge walls straight across the
+    // path to Rifle Range Nature Park and the Rail Corridor under the slip
+    // roads. One more ends in the mouth of Kampong Chantek Trail.
+    t.i===-17&&t.j===-13?['w1293324482','w135864010','w103268053']:
+    // Wollerton Gate of the Botanic Gardens, and the crossing that joins
+    // the Bukit Timah Park Connector at Hindhede Drive.
+    t.i===-11&&t.j===-7?['w918147746']:
+    t.i===-18&&t.j===-14?['w1535471633']:
+    // One 57 m piece in the Bukit Timah Road survey slants through the path.
+    t.i===-17&&t.j===-12?['w1306716923']:null;
+  // The edge of one slip road passes 2.6 m over the Rail Corridor.
+  const over=(line:number[])=>t.i===-17&&t.j===-13&&line[0]===445&&line[1]===3315;
   if(paths)for(const r of roads)if(paths.includes(r.id)){
     const half=r.width/2+.25,line=r.pts.slice();
     // Carry the opening beyond the end post so the whole turn is clear.
@@ -80,7 +93,7 @@ export function groundWalls(t:RawTile,roads:Road[]){
       const [x,z]=line[i],[u,v]=line[i?i-1:1],s=half/(Math.hypot(x-u,z-v)||1);
       line[i]=[x+s*(x-u),z+s*(z-v)]
     }
-    cut(t.wall,()=>true,[...offsetLine(line,half),...offsetLine(line,-half).reverse()]);
+    cut(t.wall,(x,z,l,a,wall)=>!over(wall),[...offsetLine(line,half),...offsetLine(line,-half).reverse()]);
   }
 }
 

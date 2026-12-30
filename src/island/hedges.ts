@@ -26,9 +26,13 @@ export function clearDeckHedges(i:number,j:number,hedge:Float32Array,height:(x:n
   if(neighbour)for(const r of roads)if(r.id===neighbour&&r.y)strip(r.pts,r.width+.6,r.y);
   // Ground-level hedges also intrude through the two Bukit Batok footways.
   const paths=i===-25&&j===-17?roads.filter(r=>r.id==='w907575965'||r.id==='w907575968'||r.id==='w907579955'):[];
-  if(!spans.length&&!paths.length)return hedge;
+  // At Woodlands Temporary Interchange the railing turns in across the surveyed
+  // pavement. A hedge beside its end would close the only way round.
+  const turn=i===-15&&j===-33;
+  if(!spans.length&&!paths.length&&!turn)return hedge;
 
   function touches(x:number,z:number,h:number,top:number){
+    if(turn&&Math.hypot(x-5.8,z-3.9)<.5)return true;
     if(paths.length&&x>119&&x<182&&z>61&&z<122)
       for(const r of paths)if(r.pts.some((p,k)=>k&&segDist(x,z,r.pts[k-1],p)<r.width/2+.42))return true;
     for(const r of spans){

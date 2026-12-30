@@ -19,7 +19,7 @@ interface Arm{part:Part;angle:number;start:boolean}
 
 // A road can return to an earlier vertex of its own, or meet the middle
 // of another road. Break the strips at those vertices, not at crossings in plan.
-export function footbridgeJoints(decks:RoadDeck[],b:Batcher,w:World,adjoining?:Road[]){
+export function footbridgeJoints(decks:RoadDeck[],b:Batcher,w:World,adjoining?:Road[],openings?:ReadonlyMap<Road,Pt[][]>){
   // Independent grade samples on the same layer may disagree by a
   // single step. Keep a through walk level and bring its spurs to it.
   const heights=new Map<string,{d:RoadDeck;i:number}[]>();
@@ -81,7 +81,7 @@ export function footbridgeJoints(decks:RoadDeck[],b:Batcher,w:World,adjoining?:R
       // outside corner belongs to the arm that starts the gap. Both tiles
       // see the same angles, but only one draws that arm.
       if(gap>=Math.PI-1e-8&&gap<2*Math.PI-1e-8&&!adjoining?.includes(a.part.r))
-        corner(a,next,b,w)
+        corner(a,next,b,w,openings)
     }
   }
   // A small landing may lie entirely inside two wider walks. Its far
@@ -91,7 +91,7 @@ export function footbridgeJoints(decks:RoadDeck[],b:Batcher,w:World,adjoining?:R
   return parts
 }
 
-function corner(a:Arm,c:Arm,b:Batcher,w:World){
+function corner(a:Arm,c:Arm,b:Batcher,w:World,openings?:ReadonlyMap<Road,Pt[][]>){
   const i=a.start?0:a.part.line.length-1,j=c.start?0:c.part.line.length-1;
   const p=a.part.line[i],y=a.part.ys[i];
   const q=(a.start?a.part.left:a.part.right)[i],r=(c.start?c.part.right:c.part.left)[j];
@@ -118,7 +118,12 @@ function corner(a:Arm,c:Arm,b:Batcher,w:World){
     w.addSurface([p,u,v],y,undefined,solid?Math.min(a.part.depth,c.part.depth):undefined)
   }
   face([C,A,B,C,B,D],'concrete',0xa3a19b);
-  guard(b,w,[q,r],[y,y],a.part.r.pickets??c.part.r.pickets)
+  // A boardwalk may enter through the outside corner itself. Its opening
+  // must trim the connecting rail as well as the two straight runs.
+  const cuts=[...openings?.get(a.part.r)??[],...openings?.get(c.part.r)??[]];
+  const colour=a.part.r.pickets??c.part.r.pickets;
+  if(cuts.length)trimGuard(b,w,q,r,y,y,colour,cuts,[],[0,1]);
+  else guard(b,w,[q,r],[y,y],colour)
 }
 
 // Cut the actual offset rails at their intersections. Recomputing a normal
@@ -133,20 +138,24 @@ export function jointRails(part:Part,other:Pt[][],b:Batcher,w:World){
       if(lo>cell.hi+.55||hi<cell.lo-.55)continue;
       masks.push(cell);polygonCuts(a,c,cell.poly,ts)
     }
-    for(const poly of other)polygonCuts(a,c,poly,ts);
-    ts.sort((u,v)=>u-v);
-    const point=(t:number):Pt=>[lerp(a[0],c[0],t),lerp(a[1],c[1],t)];
-    const y=(t:number)=>lerp(ys[i-1],ys[i],t);
-    for(let j=1;j<ts.length;j++){
-      const u=ts[j-1],v=ts[j];
-      if(v-u<1e-6)continue;
-      const t=(u+v)/2,[x,z]=point(t);
-      // Overlapping switchbacks can share an elevation range while
-      // their floors at the rail are a metre apart.
-      if(other.some(poly=>inPoly(x,z,poly)))continue;
-      if(masks.some(cell=>inPoly(x,z,cell.poly)&&Math.abs(y(t)-cell.at(x,z))<=.55))continue;
-      guard(b,w,[point(u),point(v)],[y(u),y(v)],part.r.pickets)
-    }
+    trimGuard(b,w,a,c,ys[i-1],ys[i],part.r.pickets,other,masks,ts)
+  }
+}
+
+function trimGuard(b:Batcher,w:World,a:Pt,c:Pt,y0:number,y1:number,colour:number|undefined,other:Pt[][],masks:Cell[],ts:number[]){
+  for(const poly of other)polygonCuts(a,c,poly,ts);
+  ts.sort((u,v)=>u-v);
+  const point=(t:number):Pt=>[lerp(a[0],c[0],t),lerp(a[1],c[1],t)];
+  const y=(t:number)=>lerp(y0,y1,t);
+  for(let j=1;j<ts.length;j++){
+    const u=ts[j-1],v=ts[j];
+    if(v-u<1e-6)continue;
+    const t=(u+v)/2,[x,z]=point(t);
+    // Overlapping switchbacks can share an elevation range while
+    // their floors at the rail are a metre apart.
+    if(other.some(poly=>inPoly(x,z,poly)))continue;
+    if(masks.some(cell=>inPoly(x,z,cell.poly)&&Math.abs(y(t)-cell.at(x,z))<=.55))continue;
+    guard(b,w,[point(u),point(v)],[y(u),y(v)],colour)
   }
 }
 

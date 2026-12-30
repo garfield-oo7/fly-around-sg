@@ -26,7 +26,12 @@ def main():
     x0, z0 = math.floor((a - 300) / CELL) * CELL, math.floor((b - 300) / CELL) * CELL
     nx, nz = math.ceil((c + 300 - x0) / CELL) + 1, math.ceil((d + 300 - z0) / CELL) + 1
     fx, fz = (nx - 1) * 3 + 1, (nz - 1) * 3 + 1
-    land = mask([land_g], x0, z0, fx, fz, FINE)
+    # A 30 m sample cannot separate the narrow Sungei Seletar from the
+    # path on its bank. Keep support for the bank at survey height. The
+    # exact cut for the water below uses the river polygons in L['cut'].
+    channel = {'w130219141', 'w130219142', 'w130219144'}
+    banks = [a['g'] for a in osm['a'] if a['id'].split('-')[0] in channel]
+    land = mask([land_g, *banks], x0, z0, fx, fz, FINE)
     dem = json.loads(raw('dem.json').read_text())
     H = np.array([np.nan if v is None else v / 10 for v in dem['dm']], float).reshape(dem['ny'], dem['nx'])
     H[np.isnan(H)] = 0

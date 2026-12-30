@@ -1,9 +1,64 @@
 import type {RawTile} from './format';
 import type {Pt} from '../core/types';
+import {sixthAvenuePaths} from './sixthAvenue';
+import {mandaiRoadPaths} from './mandaiRoad';
+import {springleafStop} from './springleaf';
 
 /** Keep the paint and the clearance used by props on the same side of the
  * rail. The survey is in decimetres and some junctions run through a fence. */
-export function alignFootpaths({i,j,foot,lamp,t,link}:RawTile){
+export function alignFootpaths(tile:RawTile){
+  sixthAvenuePaths(tile);
+  mandaiRoadPaths(tile);
+  springleafStop(tile);
+  const {i,j,foot,lamp,t,link,r,b,rail}=tile;
+  // Amber Road to East Coast Park. The mapped path runs through the Amber
+  // Point railing. Follow the surveyed pavement between it and the kerb.
+  if(i===9&&(j===-4||j===-3)){
+    const p:number[]|undefined=r?.find(q=>q.id==='w464253182')?.p,z=j===-3?5120:0;
+    const bend=[684,5257,666,5174,655,5120,648,5086,650,5040,655,4999,665,4959].map((v,k)=>k%2?v-z:v);
+    if(z&&p?.at(-9)===207)p.splice(-10,10,742,295,...bend);
+    if(!z&&p?.[3]===5221)p.splice(2,16,...bend,685,4917,711,4884,744,4851,791,4827,1019,4725);
+    // The condominium's one-storey building is no house. Its garden wall
+    // would close the pavement on Amber Road.
+    for(const q of b??[])if(q.id==='w805199541')q.f='misc';
+  }
+  // Coast-to-Coast Trail beside Marymount Road. The mapped paths run along
+  // or through three railings. Lead them down the surveyed pavement.
+  if(i===-4&&j>=-16&&j<=-14){
+    const Z=j*5120,bend=(id:string,x:number,z:number,...to:number[])=>{
+      const p:number[]|undefined=r?.find(q=>q.id===id)?.p;
+      for(let k=0;p&&k<p.length;k+=2)if(p[k]===x&&p[k+1]===z-Z){p.splice(k,2,...to.map((v,q)=>q%2?v-Z:v));return}
+    };
+    if(j!==-16)bend('w482695313',2065,-71824,...j===-15?[2041,-71910]:[],2028,-71824,2012,-71687);
+    if(j===-14)bend('w482695313',2067,-71840,2030,-71840);
+    if(j===-16){
+      bend('w487118816',4055,-77825,4055,-77825,4086,-77880,4122,-78085);
+      bend('w860980826',4188,-79144,4170,-79275,4209,-79142,4217,-79068)
+    }
+  }
+  // Upper Thomson Road. The survey is older than the stairs of the underpass.
+  // Lead both pavements round them. The two rails that ran down the bus stop
+  // ramp make way for its own.
+  if(i===-4&&j===-14){
+    for(const p of foot??[]){
+      if(p.join()==='787,4256,793,4166,766,4089')p.splice(2,2,800,4235,811,4170,810,4125);
+      if(p.join()==='1355,3857,1370,4225,1396,4235')p.splice(2,2,1320,3905,1329,4040,1335,4160,1354,4205,1370,4225)
+    }
+    for(let k=(rail?.length??0)-1;k>=0;k--)
+      if(['1372,3916,1377,4057','1372,3916,1392,4210'].includes(rail![k].join()))rail!.splice(k,1)
+  }
+  // Seletar West Park Connector, beside West Camp Road. The mapped line goes
+  // through the drain railing, and back again 230 m on. Follow the surveyed
+  // footpath, which stays between the railing and the road.
+  if(i===1&&(j===-28||j===-29||j===-30)){
+    const p:number[]|undefined=r?.find(q=>q.id==='w723548062')?.p;
+    if(j===-28&&p?.[0]===1299&&p[9]===1457)
+      p.splice(0,10,1271,-160,1305,0,1361,269,1466,778,1495,942,1530,1176,1564,1521);
+    if(j===-29&&p?.length===28&&p[12]===1269&&p[26]===1354)
+      p.splice(12,16,1269,2389,1217,2672,1168,3058,1151,3241,1138,3491,1138,3831,1145,4011,1159,4199,1198,4562,1262,4920,1305,5120,1338,5280);
+    if(j===-30&&p?.[6]===3454&&p[7]===3231)
+      p.splice(6,2,3713,2765,3482,3143,3361,3348,3025,3905,2896,4124)
+  }
   // The east walk joins Bayfront outside the road parapet. End the
   // ground stroke at that landing and keep the palm on the verge.
   if(i===1&&j===-1){

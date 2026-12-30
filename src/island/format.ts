@@ -1,9 +1,73 @@
+import {lakeDeck} from './dragonflyLake';
 import {fitBukitBatok,onBukitCanal} from './bukitBatok';
+import {batokTrails} from './batokTrails';
+import {clementiWays} from './clementiBridges';
+import {jurongTownHallWays} from './jurongTownHallBridge';
+import {timahWays} from './timahBridges';
+import {sumangLamps} from './sumangBridge';
+import {batokCanal} from './batokCanal';
+import {dewWays} from './dewCrossing';
+import {pandanDecks} from './pandanJunction';
+import {pangSuaDecks} from './pangSuaNorth';
+import {kingAlbertWays} from './kingAlbertBridge';
+import {telokBlangahWays} from './telokBlangahBridge';
+import {siglapWays} from './siglapBridge';
+import {avenueFiveWays} from './avenueFive';
 import {whampoaCTE} from './whampoa';
 import {jurongEastFlyover,tohGuan} from './jurong';
 import {bridgeClips} from './bridgeClips';
 import {fitBuildingLinks} from './buildingLinks';
 import {bridgePassages} from './bridgePassages';
+import {mandaiSupports} from './mandaiSupports';
+import {mandaiWalk} from './mandaiWalk';
+import {pasirRisWalks} from './pasirRisWalks';
+import {prunusFork} from './prunus';
+import {hampsteadWalk} from './hampsteadWalk';
+import {berlayerTrails} from './berlayerTrails';
+import {labradorPaths} from './labradorPaths';
+import {lowerPeirceTrails} from './lowerPeirceTrails';
+import {tampinesGreen} from './tampinesGreen';
+import {railCrossings} from './railCorridor';
+import {hindhedeWays} from './hindhedeSpan';
+import {bukitTimahHikes} from './bukitTimahHikes';
+import {imbiahWalks} from './imbiahWalks';
+import {silosoGuns} from './silosoGuns';
+import {woodlandsLink} from './woodlandsLink';
+import {woodlandsStation} from './woodlandsStation';
+import {causewayPorch} from './causewayPorch';
+import {buonaVistaStreet} from './buonaVistaCut';
+import {bulohWalks} from './bulohWalks';
+import {changiWalk} from './changiWalk';
+import {changiBayWays} from './changiBay';
+import {murnane} from './murnane';
+import {southernTrails} from './southernTrails';
+import {kentRidgeWalks} from './kentRidgeWalks';
+import {noordinRoad} from './noordinRoad';
+import {kusuHalls} from './southernIsles';
+import {botanicWalks} from './botanicWalks';
+import {centralParkWalks} from './centralParkWalks';
+import {kranjiSpan} from './kranjiSpan';
+import {stagmontWays} from './stagmontBridge';
+import {rifleRangeWays} from './rifleRangeUnderpass';
+import {chantekWays} from './chantekUnderpass';
+import {subwayShelters,subwayWays} from './pedestrianSubway';
+import {yishunWays} from './yishunTower';
+import {bidadariWays} from './bidadariBridge';
+import {upperPeirce} from './upperPeirce';
+import {chestnutHikes} from './chestnutHikes';
+import {heritageTrail} from './punggolHeritage';
+import {punggolConnector} from './punggolConnector';
+import {zhenghuaTrails} from './zhenghuaTrails';
+import {sengkangWays} from './sengkangPark';
+import {geraldBuangkok} from './geraldBuangkok';
+import {jettyWalk} from './northWetlands';
+import {gekPohWays} from './gekPohBridge';
+import {coneyWalks} from './coneyWalks';
+import {coastalConnector} from './coastalConnector';
+import {bukitTimahWays} from './bukitTimahStairs';
+import {jurongTrails} from './jurongTrails';
+import {lowerSeletar} from './lowerSeletar';
+import {lorongHalus} from './lorongHalus';
 import {tampinesCrossing,simeiCrossing,bedokCanal,canalDecks} from './bedokPIE';
 import {centroid,dist,inPoly,offsetLine} from '../core/geo';import type {Building,Pt,RegionData,Road,Zone,TerrainData} from '../core/types';
 import shores from './shores.json';
@@ -11,8 +75,8 @@ const sizes:Record<string,number>=shores.sizes,inland=new Set(shores.inland);
 /* The tile files described in docs/island-data.md, turned back into the map shapes the builders use. Everything comes out in
    metres from the tile's own north-west corner, so numbers stay small and exact on every part of the island. */
 type Ring=number[];
-export interface RawTile{v:number;i:number;j:number;b?:any[];r?:any[];rd?:{p:Ring;H?:Ring[]}[];a?:any[];land:0|1|{p:Ring;H?:Ring[]}[];t?:number[];kerb?:Ring[];lane?:Ring[];arrow?:number[];lamp?:number[];lane2?:Ring[];arrow2?:number[];lamp2?:number[];rail?:Ring[];guard?:Ring[];wall?:Ring[];foot?:Ring[];cross?:Ring[];bus?:number[];bollard?:number[];link?:Ring[];over?:{p:Ring;h:number}[];via?:{k:string;p:Ring;y:number[]}[]}
-export interface Index{origin:{lat:number;lon:number};tiles:Record<string,any>;terrain:{x0:number;z0:number;cell:number;nx:number;nz:number};places?:{n:string;x:number;z:number;k:string}[];sources?:any}
+export interface RawTile{v:number;i:number;j:number;b?:any[];r?:any[];rd?:{p:Ring;H?:Ring[]}[];a?:any[];land:0|1|{p:Ring;H?:Ring[]}[];t?:number[];kerb?:Ring[];lane?:Ring[];arrow?:number[];lamp?:number[];lane2?:Ring[];arrow2?:number[];lamp2?:number[];rail?:Ring[];guard?:Ring[];wall?:Ring[];foot?:Ring[];cross?:Ring[];bus?:number[];bollard?:number[];link?:Ring[];over?:{p:Ring;h:number;s?:number;ends?:[boolean,boolean];line?:Pt[]}[];via?:{k:string;p:Ring;y:number[]}[]}
+export interface Index{origin:[number,number];tiles:[number,number,...number[]][];terrain:{x0:number;z0:number;cell:number;nx:number;nz:number};places?:{n:string;x:number;z:number;k:string}[];sources?:any}
 export const EDGE=96;
 export const ring=(r:Ring):Pt[]=>{const o:Pt[]=[];for(let i=0;i+1<r.length;i+=2)o.push([r[i]/10,r[i+1]/10]);return o};
 /** Works estates the map leaves blank (scripts/island/zones.py), by tile. Their land becomes works ground, and buildings the survey could only
@@ -89,6 +153,7 @@ function inlandGrade({id,pts,y}:Road){
 export function toRegion(t:RawTile):RegionData{const S=512+EDGE,box:Pt[]=[[-EDGE,S],[S,S],[S,-EDGE],[-EDGE,-EDGE]];
   const buildings:Building[]=(t.b??[]).map(b=>({id:b.id,kind:b.k,poly:ring(b.p),...holes(b.H),passage:b.passage??bridgePassages[b.id],h:b.h,minH:b.m??0,levels:b.l,hSource:b.s,colour:b.c,parent:b.pr,partsOnly:!!b.po,name:b.n,f:b.f,no:b.no}));
   steps(buildings);podiums(buildings);uses(buildings);
+  subwayWays(t.i,t.j,t.r);
   const roads:Road[]=(t.r??[]).map(r=>({id:r.id,cls:r.k,pts:ring(r.p),width:r.w,lanes:r.ln,oneway:!!r.ow,bridge:!!r.br,tunnel:!!r.tn,layer:r.ly,surface:r.sf,name:r.n,walk:r.bk,y:r.y?.map((v:number)=>v/10)}));
   if(t.j===-13&&(t.i===-25||t.i===-24))jurongEastFlyover(t,roads);
   if(t.i===-24&&(t.j===-13||t.j===-12))tohGuan(t,roads);
@@ -117,12 +182,6 @@ export function toRegion(t:RawTile):RegionData{const S=512+EDGE,box:Pt[]=[[-EDGE
   }
   fitBuildingLinks(t.i,t.j,roads);
   if(t.i===-18&&t.j===-8){
-    // Fit the switchback between the covered span and the lower path.
-    for(const r of roads)if(r.id==='w1329870601'&&r.y?.length===17){
-      r.width=1.65;
-      r.pts.unshift([84.35,244.25]);
-      r.y=[26.92,26.92,26.23,25.54,24.85,24.16,23.47,22.78,22.09,22.09,21.48,20.87,20.26,19.65,19.04,18.43,18.3,18.25]
-    }
     if(t.lamp)for(let k=0;k<t.lamp.length;k+=2){
       if(t.lamp[k]===1184&&t.lamp[k+1]===2279){t.lamp[k]=1199;t.lamp[k+1]=2309}
       // Keep the Ulu Pandan Road column outside the footbridge return.
@@ -245,13 +304,77 @@ export function toRegion(t:RawTile):RegionData{const S=512+EDGE,box:Pt[]=[[-EDGE
   // Carry the approach from the dry bank across the shoreline on both tiles.
   if(t.j===-24&&(t.i===25||t.i===26)){
     const route=roads.find(r=>r.id==='w1117543963');
-    const line=[[13318.25,-11793.85,3.65],[13317.2,-11794.2,3.35],[13316,-11795.7,2.8],[13314,-11798.2,3.1],
-      [13311,-11799.4,2.7],[13306.4,-11799,2.4],[13303.4,-11797,2.3],[13296.5,-11787.8,2.2],
+    // The bank it leaves is graded in towpaths.json. These heights clear it, as each tile lifts a deck by the ground it knows, and they must agree.
+    const line=[[13318.25,-11793.85,5.8],[13317.2,-11794.2,5.8],[13316,-11795.7,5.81],[13315.2,-11796.7,5.58],[13314,-11798.2,5.25],
+      [13311,-11799.4,4.75],[13306.4,-11799,4.1],[13303.4,-11797,3.65],[13296.5,-11787.8,2.5],
       [13295,-11784.9,2.2],[13292.8,-11784,2.2],[13290,-11784.9,2.2]];
     if(route)roads.push({...route,id:route.id+'-deck',bridge:true,walk:1,
       pts:line.map(([x,z])=>[x-t.i*512,z-t.j*512]),y:line.map(p=>p[2])})
   }
+  changiWalk(t.i,t.j,roads,buildings);
+  changiBayWays(t,roads);
+  mandaiSupports(t.i,t.j,buildings);
+  mandaiWalk(t.i,t.j,roads);
   for(const r of roads)if(r.walk)inlandGrade(r);
+  prunusFork(t.i,t.j,roads);
+  hampsteadWalk(t.i,t.j,roads);
+  berlayerTrails(t.i,t.j,roads);
+  labradorPaths(t.i,t.j,roads);
+  lowerPeirceTrails(t.i,t.j,roads);
+  tampinesGreen(t,roads);
+  railCrossings(t,roads);
+  hindhedeWays(t.i,t.j,roads);
+  bukitTimahHikes(t,roads);
+  imbiahWalks(t.i,t.j,roads,buildings);
+  silosoGuns(t.i,t.j,buildings);
+  woodlandsLink(t.i,t.j,buildings);
+  woodlandsStation(t,buildings);
+  causewayPorch(t.i,t.j,buildings);
+  buonaVistaStreet(t,roads);
+  kranjiSpan(t,roads);
+  stagmontWays(t,roads);
+  rifleRangeWays(t,roads);
+  chantekWays(t,roads);
+  yishunWays(t,roads);
+  bidadariWays(t,roads);
+  bulohWalks(t.i,t.j,roads,buildings);
+  murnane(t.i,t.j,roads);
+  southernTrails(t.i,t.j,roads,buildings);
+  kentRidgeWalks(t,roads);
+  kusuHalls(t.i,t.j,buildings);
+  subwayShelters(t.i,t.j,buildings);
+  botanicWalks(t,roads,buildings);
+  centralParkWalks(t,roads);
+  upperPeirce(t.i,t.j,roads);
+  chestnutHikes(t,roads,buildings);
+  heritageTrail(t);
+  punggolConnector(t);
+  sumangLamps(t);
+  zhenghuaTrails(t.i,t.j,roads);
+  sengkangWays(t,roads);
+  geraldBuangkok(t,roads);
+  gekPohWays(t.i,t.j,roads);
+  batokTrails(t,buildings);
+  clementiWays(t,roads);
+  jurongTownHallWays(t,roads);
+  timahWays(t,roads);
+  batokCanal(t.i,t.j,roads);
+  dewWays(t,roads);
+  pandanDecks(t.i,t.j,roads);
+  pangSuaDecks(t.i,t.j,roads);
+  telokBlangahWays(t,roads);
+  kingAlbertWays(t,roads,buildings);
+  siglapWays(t,roads);
+  avenueFiveWays(t,roads);
+  jettyWalk(t.i,t.j,roads);
+  coneyWalks(t.i,t.j,roads);
+  coastalConnector(t,roads,buildings);
+  bukitTimahWays(t,roads,buildings);
+  jurongTrails(t.i,t.j,roads,buildings);
+  lowerSeletar(t,roads);
+  lorongHalus(t,roads,buildings);
+  pasirRisWalks(t.i,t.j,roads,buildings);
+  lakeDeck(t.i,t.j,roads);
   // Kusu's pond ring and all three arms meet at the same elevation.
   if(t.i===0&&t.j===13)for(const r of roads){
     if(r.id==='w321281257')r.y=r.pts.map(()=>3);
@@ -260,12 +383,12 @@ export function toRegion(t:RawTile):RegionData{const S=512+EDGE,box:Pt[]=[[-EDGE
     if(r.id==='w321281256')r.y=[3,3,3,3,3,2.85,2.6]
   }
   if(t.i===-5&&t.j===15||t.i===29&&t.j===-27)for(const r of roads){
-    // Big Sister's Island. Follow both footways to the crest of the bank.
+    // Big Sister's Island. The boardwalk lies level over the sea, and both ends rise to meet their footways at 1 in 12.
     if(t.i===-5&&t.j===15&&r.id==='w1185796669'&&r.y){
-      r.pts.unshift([76.4,197.6]);r.y.unshift(11.25);
-      // The northern path shares the ferry landing's graded bank.
-      r.pts.push([187.8,60.7],[190.6,61.35]);r.y.push(3.1,3.8);
-      for(let k=r.y.length-3;k>0&&r.y[k]>1.2;k--)r.y[k]=Math.max(1.2,r.y[k+1]-.125*dist(r.pts[k],r.pts[k+1]))
+      r.pts.unshift([76.4,197.65]);
+      r.pts.push([187.8,60.7],[190.6,61.35]);
+      let run=0;const from=r.pts.map((p,k)=>run+=k?dist(r.pts[k-1],p):0);
+      r.y=from.map(s=>Math.max(1.2,4.85-.076*s,2.4-.07*(run-s)))
     }
     // Chek Jawa. Keep the coastal walk and its mangrove branch at the
     // offshore deck height. The walk builder lifts them clear of the banks.
@@ -308,6 +431,7 @@ export function toRegion(t:RawTile):RegionData{const S=512+EDGE,box:Pt[]=[[-EDGE
   const areas=(t.a??[]).map(a=>({id:a.id,kind:a.k,poly:ring(a.p),...holes(a.H),sourceArea:sizes[a.id],inlandSand:a.k==='sand'&&inland.has(a.id),...(a.y===undefined?{}:{y:a.y/10})})) as Zone[];
   const asphalt=t.rd?.map(q=>({poly:ring(q.p),...holes(q.H)}));
   if(onBukitCanal(t.i,t.j))fitBukitBatok(t,roads,areas,asphalt);
+  noordinRoad(t.i,t.j,roads,asphalt);
   return{id:'downtown',origin:{lat:1.285,lon:103.856},bounds:{x0:-EDGE,z0:-EDGE,x1:S,z1:S},source:{osm_base:'',fetched:'',licence:''},buildings,roads,areas,land:t.land===1?[{poly:box}]:t.land===0?[]:t.land.map(l=>({poly:ring(l.p),...holes(l.H)})),lines:[],trees:[],points:[],asphalt}}
 const size=(p:Pt[])=>{let s=0;for(let i=0,j=p.length-1;i<p.length;j=i++)s+=p[j][0]*p[i][1]-p[i][0]*p[j][1];return Math.abs(s/2)};
 /** Flats that step down are mapped as an outline with one height and a part for each step. Where the parts reach the outline's height,

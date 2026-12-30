@@ -11,13 +11,13 @@ import type {Pt, RegionData, Road} from '../../src/core/types';
 function deck(id:string,pts:Pt[],y=5):Road{
   return {id,pts,width:2.5,bridge:true,cls:'footway',y:pts.map(()=>y)}
 }
-function fixture(roads:Road[],skip=new Set<string>(),adjoining?:Road[],footHeight?:(x:number,z:number)=>number){
+function fixture(roads:Road[],skip=new Set<string>(),adjoining?:Road[],footHeight?:(x:number,z:number)=>number,openings?:Map<Road,Pt[][]>){
   const w=new World(),meshes:Mesh[]=[];
   w.terrain=()=>null;
   const b=new Batcher(new Group(),true,1,(_m,_c,geos)=>{
     for(const g of geos)meshes.push(new Mesh(g))
   });
-  buildRoads({roads} as RegionData,{} as Ground,w,b,skip,{marks:false,adjoining,footHeight,pierTile:adjoining?512:undefined});
+  buildRoads({roads} as RegionData,{} as Ground,w,b,skip,{marks:false,adjoining,footHeight,openings,pierTile:adjoining?512:undefined});
   b.spill(true);
   function hits(from:[number,number,number],dir:[number,number,number],length:number){
     const ray=new Raycaster(new Vector3(...from),new Vector3(...dir).normalize(),0,length);
@@ -64,6 +64,15 @@ bend.walk([-3,0],[0,0],[0,5]);
 bend.guard(-2,0,0,-3);
 bend.guard(0,0,2,-2);
 assert(bend.hits([.55,5.5,-.55],[0,-1,0],.6),'Missing corner surface');
+// A separately built grating joins at the corner of two slabs at Rifle Range.
+// Clear only its mouth. The control above has the same bend without a grating.
+const arm=deck('arm',[[-6,0],[0,0]]);
+const entry=fixture([arm,branch],new Set(),undefined,undefined,
+  new Map([[arm,[[[-.6,-.6],[.6,.6],[3.6,-2.4],[2.4,-3.6]]]]]));
+entry.walk([0,0],[.72,-.72]);
+assert(!entry.hits([0,6.1,0],[1,0,-1],2),'Cross rail blocks the grating');
+entry.guard(-.6,0,0,-3);
+entry.guard(0,.6,3,0);
 assert(bend.hits([.55,3,-.55],[0,1,0],2),'Missing corner underside');
 assert(bend.hits([1,4.85,-1],[-1,0,1],.8),'Missing corner fascia');
 assert.equal(bend.w.groundAt(.55,-.55),5);

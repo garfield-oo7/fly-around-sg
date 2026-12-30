@@ -1,10 +1,12 @@
+import type {TrailSpan} from '../island/trees';
 import {paced} from '../core/pace';
 import {beforePixels} from '../core/forge';
 import {ordCoping} from '../island/ord';
 import {onCityQuay} from '../island/cityPlaza';
 import {WalkSpace} from './walkspace';
+import {Slabs,type Slab} from './slabs';
 import * as T from 'three';
-import {clamp,smooth} from '../core/geo';import {LEVEL} from '../core/level';
+import {PolyIndex,clamp,segDist,smooth} from '../core/geo';import {LEVEL} from '../core/level';
 import {KINDS,crown,plantGeometry} from './plantgeo';import {BAND,WILD_LOD,material,uVeg} from './vegetation';import {Planting} from './planting';import {SOIL,type Soil} from './soil';import {SHOTS,SOON,SWAP,bake,crownMaterial,crownQuad,plan,shadeMaterial,pose,shapeOf,uFrame,uScreen} from './impostor';
 /* Every tree nobody placed by hand, tile by tile as the island streams in. Near the eye they are the kit's real plants, moved from
    place to place as you go. Beyond that each is a picture of the same tree (impostor.ts), one draw call per tile. */
@@ -16,7 +18,7 @@ const WIDE:Record<string,number>={raintree:.62,angsana:.42,tembusu:.34,yellowfla
 const TALL=new Set(['raintree','angsana','tembusu','yellowflame','seaalmond','casuarina','frangipani','snag','emergent','albizia']);
 const directions=Array.from({length:8},(_,i)=>[Math.cos(i*Math.PI/4),Math.sin(i*Math.PI/4)]);
 const KIND=['raintree','angsana','yellowflame','tembusu','seaalmond','casuarina','coconut','tembusu','mangrove','royalpalm','frangipani'],ALL=[...new Set(KIND),'snag','emergent','albizia','creeper','thicket'];
-interface Lot{pruned?:boolean;walks?:WalkSpace;work?:Generator<void>;cov?:Float32Array;soil?:Uint8Array;lawn?:Uint8Array;ox:number;oz:number;list:Float32Array;cells:W[][];all:W[];mesh?:T.Mesh;shade?:T.Mesh;/** Place, size and tint of every picture as planted, and where the eye was when they were last put in order. */ raw?:[Float32Array,Float32Array,Uint8Array];from?:[number,number];height:(x:number,z:number)=>number;ok:(x:number,z:number)=>boolean;shore?:(x:number,z:number)=>number}
+interface Lot{pruned?:boolean;trails?:PolyIndex<TrailSpan>;walks?:WalkSpace;slabs?:Slabs;work?:Generator<void>;cov?:Float32Array;soil?:Uint8Array;lawn?:Uint8Array;ox:number;oz:number;list:Float32Array;cells:W[][];all:W[];mesh?:T.Mesh;shade?:T.Mesh;/** Place, size and tint of every picture as planted, and where the eye was when they were last put in order. */ raw?:[Float32Array,Float32Array,Uint8Array];from?:[number,number];height:(x:number,z:number)=>number;ok:(x:number,z:number)=>boolean;shore?:(x:number,z:number)=>number}
 export class Flora{
   private lots=new Map<string,Lot>();private todo:string[]=[];private live:W[]=[];private state:Int16Array;private cap=LEVEL.floraCap;private at='';private held=0;private stale=true;private last=new T.Vector3(1e9,0,0);private under:Planting;group=new T.Group();
   static async create(){
@@ -41,9 +43,18 @@ export class Flora{
     this.under=new Planting({
       fits:p=>{
         if(p.k==='reed'&&(ordCoping(p.x,p.z)||onCityQuay(p.x,p.z)))return false;
-        return lot(p.x,p.z)?.walks?.undergrowth(p)??true
+        const L=lot(p.x,p.z);
+        // Nothing grows in the middle of a worn trail (soil.ts takes its turf away).
+        if(L?.soil&&L.lawn){const o=Math.min(511,p.z-L.oz|0)*512+Math.min(511,p.x-L.ox|0);if(L.soil[o]===SOIL.grass&&L.lawn[o]<60)return false}
+        // The metre-wide ground samples miss narrow paths and leaves leaning in from the verge.
+        if(L?.trails){
+          const x=p.x-L.ox,z=p.z-L.oz;
+          for(const t of L.trails.near(x,z))if(segDist(x,z,t.a,t.b)<t.w+Planting.trailReach(p))return false
+        }
+        if(L?.slabs?.pierced({...p,wide:p.s*Math.max(1,p.t),tall:p.s}))return false;
+        return L?.walks?.undergrowth(p)??true
       },
-      soil:(x,z)=>{const L=lot(x,z);return L?.soil&&L.ok(x,z)?L.soil[Math.min(511,z-L.oz|0)*512+Math.min(511,x-L.ox|0)]:9},lawn:(x,z)=>{const L=lot(x,z),A=L?.lawn;if(!A)return 0;const u=Math.min(510.99,Math.max(0,x-L.ox-.5)),v=Math.min(510.99,Math.max(0,z-L.oz-.5)),i=u|0,j=v|0,f=u-i,g=v-j,o=j*512+i;return((A[o]*(1-f)+A[o+1]*f)*(1-g)+(A[o+512]*(1-f)+A[o+513]*f)*g)/255},height:(x,z)=>lot(x,z)?.height(x,z)??0,dense:(x,z)=>{const L=lot(x,z);return L?.cov&&L.ok(x,z)?smooth(.30,.52,smear(L.cov,x-L.ox,z-L.oz)):0},trees:(x,z)=>this.lots.get(Math.floor(x/TILE)+'_'+Math.floor(z/TILE))?.cells[(Math.floor(z/CELL)&7)*8+(Math.floor(x/CELL)&7)]??[]});this.group.add(this.under.group)}
+      soil:(x,z)=>{const L=lot(x,z);return L?.soil&&L.ok(x,z)?L.soil[Math.min(511,z-L.oz|0)*512+Math.min(511,x-L.ox|0)]:9},lawn:(x,z)=>{const L=lot(x,z),A=L?.lawn;if(!A||L.slabs?.covers(x,z,L.height(x,z)))return 0;const u=Math.min(510.99,Math.max(0,x-L.ox-.5)),v=Math.min(510.99,Math.max(0,z-L.oz-.5)),i=u|0,j=v|0,f=u-i,g=v-j,o=j*512+i;return((A[o]*(1-f)+A[o+1]*f)*(1-g)+(A[o+512]*(1-f)+A[o+513]*f)*g)/255},height:(x,z)=>lot(x,z)?.height(x,z)??0,dense:(x,z)=>{const L=lot(x,z);return L?.cov&&L.ok(x,z)?smooth(.30,.52,smear(L.cov,x-L.ox,z-L.oz)):0},trees:(x,z)=>this.lots.get(Math.floor(x/TILE)+'_'+Math.floor(z/TILE))?.cells[(Math.floor(z/CELL)&7)*8+(Math.floor(x/CELL)&7)]??[]});this.group.add(this.under.group)}
   /** What the ground of a near tile is made of: grass, paving, road. Undergrowth and grass blades follow it. */
   ground(key:string,s:Soil|null){
     const L=this.lots.get(key);if(!L)return;
@@ -53,14 +64,14 @@ export class Flora{
       if(!L.pruned){
         this.plant(L);
         if(s.walks?.length)L.walks=new WalkSpace(s.walks,L.ox,L.oz);
-        this.prune(L,s.code);L.pruned=true
+        this.prune(L,s);L.pruned=true
       }
       this.under.hedges(s.hedge,L.ox,L.oz)
     }
     this.under.changed(L.ox,L.oz)
   }
   /** Over a carriageway a lorry must pass, so leaves start at about 4.3 m; over lawns and paths people walk, so 2.5 m. */
-  private prune(L:Lot,code:Uint8Array){const at=(x:number,z:number)=>x<0||z<0||x>=TILE||z>=TILE?9:code[(z|0)*TILE+(x|0)],raw=L.raw;let any=false;
+  private prune(L:Lot,{code,trails}:Soil){const at=(x:number,z:number)=>x<0||z<0||x>=TILE||z>=TILE?9:code[(z|0)*TILE+(x|0)],raw=L.raw;let any=false;
     // Nobody lets climbers down over a path.
     const swap=(i:number,w:W,n:W)=>{L.all[i]=n;const c=L.cells[clamp((w.z-L.oz)/CELL|0,0,7)*8+clamp((w.x-L.ox)/CELL|0,0,7)];c[c.indexOf(w)]=n;if(raw&&w.id!==undefined){const [A,B]=raw,j=w.id*4;A[j+1]=n.y;A[j+3]=pose(n.h,n.k2??0);B[j]=n.sx;B[j+1]=n.w;B[j+2]=shapeOf(n.k,n.v);any=true}};
     for(let i=0;i<L.all.length;i++){const w=L.all[i];if(w.k!=='creeper'||w.bush)continue;let near=w.r<6;for(let a=0;a<6.2&&!near;a+=.785){const c=at(w.x-L.ox+Math.cos(a)*4.5,w.z-L.oz+Math.sin(a)*4.5);near=c===0||c===2||c===3}if(near){const s=w.w*12/17;swap(i,w,{...w,k:'tembusu',v:0,w:Math.max(s,2.6/crown('tembusu',0).base),sx:s*1.1})}}
@@ -69,6 +80,16 @@ export class Flora{
     };
     // Bushes keep off roads and paving.
     L.all=L.all.filter(w=>{if(!w.bush)return true;const x=w.x-L.ox,z=w.z-L.oz,R=WIDE[w.k]*KINDS[w.k].H*w.sx*.7;let ok=at(x,z)===1||at(x,z)===4;if(ok&&w.k==='thicket'&&w.r<6&&(L.shore?.(w.x,w.z)??99)>6)ok=false;for(let a=0;a<6.2&&ok;a+=.785){const c=at(x+Math.cos(a)*R,z+Math.sin(a)*R);if(c!==1&&c!==4&&c!==9)ok=false}if(ok)return true;remove(w,x,z);return false});
+    // A dirt trail is painted like a lawn. Keep the trunks of young and shoreline trees off it too.
+    if(trails?.length){
+      const spans=L.trails=new PolyIndex(trails,16);
+      L.all=L.all.filter(w=>{
+        // A thicket has no solid post, but its lowest branches can hide the whole path.
+        const post=w.k==='thicket'?Math.min(1,w.sx*2.1):KINDS[w.k].post*w.sx,x=w.x-L.ox,z=w.z-L.oz;
+        if(!w.bush||!post||!spans.near(x,z).some(s=>segDist(x,z,s.a,s.b)<s.w+post))return true;
+        remove(w,x,z);return false
+      })
+    }
     // Dense rows along a boulevard can have the same canopy cover as forest.
     // Road clearance still applies there, including at the tips of the branches.
     const roads=code.includes(SOIL.asphalt),paths=code.includes(SOIL.path);
@@ -111,7 +132,8 @@ export class Flora{
       }
       L.all=kept
     }
-    if(any)this.order(L,uVeg.value);this.stale=true}
+    // The decks that these trees made way for are drawn from the next frame on, so the plants change then too and do not wait their turn.
+    if(any){this.order(L,uVeg.value);this.held=8}this.stale=true}
   /** Nearest first, so that a crown hides the ones behind it before they are lit. */
   private order(L:Lot,cam:T.Vector3){const g=L.mesh?.geometry,R=L.raw;if(!g||!R)return;L.from=[cam.x,cam.z];const n=R[0].length/4,cx=cam.x-L.ox-256,cz=cam.z-L.oz-256,K=1024,far=Math.hypot(Math.abs(cx)+270,Math.abs(cz)+270),low=Math.hypot(Math.max(0,Math.abs(cx)-270),Math.max(0,Math.abs(cz)-270)),f=(K-1)/(far-low),at=new Uint32Array(K+1),b=new Uint16Array(n);
     for(let i=0;i<n;i++)at[(b[i]=clamp((Math.hypot(R[0][i*4]-cx,R[0][i*4+2]-cz)-low)*f,0,K-1)|0)+1]++;for(let i=0;i<K;i++)at[i+1]+=at[i];
@@ -119,7 +141,7 @@ export class Flora{
   /** One tile a frame, the one whose order has aged most. */
   private tidy(cam:T.Vector3){let best:Lot|undefined,most=1;for(const L of this.lots.values()){if(!L.raw)continue;const d=Math.hypot(Math.max(0,Math.abs(cam.x-L.ox-256)-256),Math.max(0,Math.abs(cam.z-L.oz-256)-256));if(d>1400)continue;const q=L.from?Math.hypot(cam.x-L.from[0],cam.z-L.from[1])/(14+d*.35):1e6-d;if(q>most){most=q;best=L}}if(best)this.order(best,cam)}
   /** `list` is x, z, height, crown radius, species, random for each tree, from the tile's corner at ox, oz. Planted over the next frames. */
-  add(key:string,ox:number,oz:number,list:Float32Array,height:(x:number,z:number)=>number,ok:(x:number,z:number)=>boolean,/** Metres to the water, less than nought in it. */ shore?:(x:number,z:number)=>number){this.remove(key);this.lots.set(key,{ox,oz,list,cells:[],all:[],height,ok,shore});this.todo.push(key)}
+  add(key:string,ox:number,oz:number,list:Float32Array,height:(x:number,z:number)=>number,ok:(x:number,z:number)=>boolean,/** Metres to the water, less than nought in it. */ shore?:(x:number,z:number)=>number,/** Road decks no plant may come up through. */ slabs?:Slab[]){this.remove(key);this.lots.set(key,{ox,oz,list,cells:[],all:[],height,ok,shore,slabs:slabs?.length?new Slabs(slabs,ox,oz):undefined});this.todo.push(key)}
   /** Plants a whole tile now. */
   private plant(L:Lot){L.work??=this.planting(L);while(!L.work.next().done);}
   /** The same in slices, so no frame waits for a new tile. */
@@ -130,7 +152,7 @@ export class Flora{
     /** Forest within a stone's throw, so this is its edge and not a street. */ const wild=(x:number,z:number,k=.5)=>{for(let a=0;a<6.2;a+=.785)if(smear(cov,x+Math.cos(a)*34,z+Math.sin(a)*34)>k)return true;return false};
     let cap=list.length/6*3+600,a=new Float32Array(cap*4),b=new Float32Array(cap*4),c=new Uint8Array(cap*4),k=0,y0=1e9,y1=-1e9;
     /** One tree: near the eye a plant, far off a picture. `far` ones are only pictures: they stand for undergrowth too far off to be drawn as plants. */
-    const put=(w:W,roof:number,dense:number,far=false)=>{if(k>=cap){cap+=600;const g=<A extends Float32Array|Uint8Array>(q:A)=>{const n=new (q.constructor as any)(cap*4) as A;n.set(q as any);return n};a=g(a);b=g(b);c=g(c)}w.id=k;if(!far){L.all.push(w);L.cells[clamp((w.z-oz)/CELL|0,0,7)*8+clamp((w.x-ox)/CELL|0,0,7)].push(w)}y0=Math.min(y0,w.y);y1=Math.max(y1,w.y+KINDS[w.k].H*w.w);
+    const put=(w:W,roof:number,dense:number,far=false)=>{if(L.slabs){/* A surveyed tree beside a deck may hang over it. */const p={...w,wide:w.sx,tall:w.w,lean:w.k2};if(w.bush?L.slabs.pierced(p):L.slabs.stem(p))return}if(k>=cap){cap+=600;const g=<A extends Float32Array|Uint8Array>(q:A)=>{const n=new (q.constructor as any)(cap*4) as A;n.set(q as any);return n};a=g(a);b=g(b);c=g(c)}w.id=k;if(!far){L.all.push(w);L.cells[clamp((w.z-oz)/CELL|0,0,7)*8+clamp((w.x-ox)/CELL|0,0,7)].push(w)}y0=Math.min(y0,w.y);y1=Math.max(y1,w.y+KINDS[w.k].H*w.w);
       const o=k++*4,t=w.c;a[o]=w.x-ox-256;a[o+1]=w.y;a[o+2]=w.z-oz-256;a[o+3]=pose(w.h,w.k2??0);b[o]=w.sx;b[o+1]=w.w;b[o+2]=shapeOf(w.k,w.v);b[o+3]=far?-roof:roof;c[o]=clamp(t[0]*127,0,255);c[o+1]=clamp(t[1]*127,0,255);c[o+2]=clamp(t[2]*127,0,255);c[o+3]=Math.floor(dense*15)*17};
     const full=(dense:number,roof:number)=>Math.floor(dense*15)+Math.min(.99,roof/64);
     for(let n=0;n<list.length;n+=6){if(n%1800===1794)yield;const lx=list[n],lz=list[n+1],x=ox+lx,z=oz+lz;if(!ok(x,z))continue;const q=list[n+5],cv=near(cov,lx,lz),dense=smooth(.30,.52,cv),kd0=KIND[list[n+4]]??'raintree',edge=cv>.12&&dense<.75,roof=near(top,lx,lz)/Math.max(.5,near(num,lx,lz)),wood=smooth(.14,.4,cv),u=q*331%1,sh=shore?.(x,z)??99;

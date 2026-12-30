@@ -9,13 +9,22 @@ const SOFT:[number,number,number,number][]=[
   [-180,-222,-150,-166],                          // Merlion Park has steps and a terrace of its own
   [-15000,-6760,-13380,-5050],                    // Jurong Lake
   [4340,-14120,6900,-12950]];                     // Punggol Waterway
+/** Earth banks at sea level that keep the height of the survey, because a walk runs along the top: west, north, east, south, in world metres. */
+const FIRM:[number,number,number,number][]=[[-4310,-13240,-3400,-12735],[-3400,-13092,-3121,-12735]]; // Sungei Seletar, from Springleaf Nature Park to its reservoir
+const firm=(X:number,Z:number)=>FIRM.some(b=>X>b[0]&&Z>b[1]&&X<b[2]&&Z<b[3]);
+/** Below Lentor Avenue the walk is 38 cm from the bank, so the bank laps only this far under the ground beside it. */
+const TIGHT:[number,number,number,number]=[-3205,-13022,-3140,-13000],LAP=.3;
 const GREEN=/^(wood|forest|mangrove|wetland|scrub|heath|mud)$/;
 function bounded(a:{poly:Pt[];holes?:Pt[][]}){return{shape:a,...box(a.poly)}}
 function contains(shapes:ReturnType<typeof bounded>[],x:number,z:number){
   for(const b of shapes)if(x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1&&inRing(x,z,b.shape))return true;
   return false}
-/** Whether the shore at a point (tile metres) has a bank of earth, not a wall. Asked 8 m inland. */
-export function softShore(d:RegionData,ox:number,oz:number){const green=d.areas.filter(a=>GREEN.test(a.kind)).map(bounded);
+/** Whether the shore at a point (tile metres) has a bank of earth, not a wall. Asked 8 m inland. A number is how far the bank laps inland. */
+export function softShore(d:RegionData,ox:number,oz:number){const soft=greenShore(d,ox,oz);
+  return(x:number,z:number):boolean|number=>{const X=x+ox,Z=z+oz;
+    return X>TIGHT[0]&&Z>TIGHT[1]&&X<TIGHT[2]&&Z<TIGHT[3]?LAP:firm(X,Z)||soft(x,z)}}
+/** Whether what grows there makes a soft shore. */
+function greenShore(d:RegionData,ox:number,oz:number){const green=d.areas.filter(a=>GREEN.test(a.kind)).map(bounded);
   return(x:number,z:number)=>{const X=x+ox,Z=z+oz;
     for(const b of SOFT)if(X>b[0]&&Z>b[1]&&X<b[2]&&Z<b[3])return true;
     for(const b of green)if(x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1&&inPoly(x,z,b.shape.poly))return true;
@@ -35,7 +44,7 @@ const REACH=16;
 /** Lets soft shores run down to the sea. Says for which grid points the ground may lie under 1.6 m. `road` is metres to the nearest road.
     Looks at nothing further than 23 m, so neighbouring tiles agree. */
 export function strand(H:Float32Array,road:Float32Array,d:RegionData,ox:number,oz:number,EDGE:number,CELL:number,N:number):Uint8Array|undefined{
-  const main=d.areas.filter(a=>/^(water|river|canal|basin|lake|reservoir)$/.test(a.kind)&&!((a as {y?:number}).y!>.3)),soft=softShore(d,ox,oz);
+  const main=d.areas.filter(a=>/^(water|river|canal|basin|lake|reservoir)$/.test(a.kind)&&!((a as {y?:number}).y!>.3)),soft=greenShore(d,ox,oz);
   const land=d.land.map(bounded),water=main.map(bounded);
   const wet=(x:number,z:number)=>!contains(land,x,z)||contains(water,x,z);
   // Allocate each distance grid only when a segment of that kind occurs on this tile.
@@ -47,7 +56,7 @@ export function strand(H:Float32Array,road:Float32Array,d:RegionData,ox:number,o
       for(let k=0;k<n;k++){const p:Pt=[a[0]+ux*l*k/n,a[1]+uz*l*k/n],q:Pt=[a[0]+ux*l*(k+1)/n,a[1]+uz*l*(k+1)/n],mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2,leftWet=wet(mx-uz*1.5,mz+ux*1.5);
         if(wet(mx+uz*1.5,mz-ux*1.5)===leftWet)continue;
         const s=leftWet?-1:1;
-        const F=soft(mx-uz*7*s,mz+ux*7*s)?(far??=new Float64Array(N*N).fill(REACH)):(hard??=new Float64Array(N*N).fill(REACH+4));
+        const F=!firm(mx+ox,mz+oz)&&soft(mx-uz*7*s,mz+ux*7*s)?(far??=new Float64Array(N*N).fill(REACH)):(hard??=new Float64Array(N*N).fill(REACH+4));
         for(let b=Math.max(0,Math.ceil(col(Math.min(p[1],q[1])-REACH)));b<=Math.min(N-1,col(Math.max(p[1],q[1])+REACH));b++)for(let g=Math.max(0,Math.ceil(col(Math.min(p[0],q[0])-REACH)));g<=Math.min(N-1,col(Math.max(p[0],q[0])+REACH));g++){
           const e=segDist(g*CELL-EDGE,b*CELL-EDGE,p,q),o=b*N+g;if(e<REACH&&e<F[o]){if(F===far&&F[o]===REACH)cells.push(o);F[o]=e}}}}}
   const plain=d.areas.filter(a=>a.id===PLAIN),stream=d.areas.filter(a=>a.id===STREAM);if(!cells.length&&!plain.length)return;const low=new Uint8Array(N*N);

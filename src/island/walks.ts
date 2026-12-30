@@ -2,6 +2,12 @@ import type {Pt,RegionData,Road} from '../core/types';
 import type {World} from '../core/world';
 import {flight} from './street';
 import {Pen,type V} from './pen';
+import {tampinesOpenings} from './tampinesGreen';
+import {hikeOpenings} from './bukitTimahHikes';
+import {CANOPY} from './kentRidgeWalks';
+import {IMBIAH} from './imbiahWalks';
+import {BOTANIC} from './botanicWalks';
+import {STEEL as LABRADOR,STEPS as LABRADOR_STEPS} from './labradorPaths';
 import {along,box,clamp,dist,lerp,offsetLine,segDist} from '../core/geo';import {NET} from '../kit/estate';
 /* Boardwalks: boards across bearers on slim posts, steel grating in the newer nature parks, and floating ones on the lakes.
    Which is which and how high they lie comes with the tile (`bk` and `y`, scripts/island/walks.py). Construction details come from reference photos. Only the tile that holds a piece draws it. */
@@ -45,25 +51,31 @@ const PLANK=.15,BAY=2.4,RAIL=1.1;
 const inside=(x:number,z:number)=>x>=0&&z>=0&&x<512&&z<512,hash=(x:number,z:number)=>Math.abs(Math.sin(x*12.9898+z*78.233)*43758.5453)%1;
 const BOARD=[0x8d8271,0x85796a,0x958a79,0x7c7265,0x8a7d69],CAST=[0x9d988c,0x958f83,0xa5a094,0x8d887d,0x999386],STEEL=0x868b8c,POST=0x6c5f4f;
 /** Walks people know by their look. `rail`: `mesh` is netting under a steel tube, `tubes` two thin steel tubes under a stout one, `bars` upright steel under a timber top, `slats` timber posts with two boards. `lean`: how far the rail stands out. */
-interface Look{tones?:number[];rail?:'none'|'mesh'|'bars'|'slats'|'tubes';/** A rail even where it is no height to fall. */always?:boolean;/** A broad raised edge of steel left to rust. */rust?:number[];/** Metres across, where the map says less. */wide?:number;steel?:number;top?:number;lean?:number;/** Round concrete posts under a crosshead, this far apart. */piers?:number;pier?:number;/** Its end runs on into something built by hand. */on?:boolean;/** Mapped ways whose steps are built by hand: the rail opens for them even over water. */gates?:string[]}
+interface Look{tones?:number[];rail?:'none'|'mesh'|'bars'|'slats'|'tubes';/** A rail even where it is no height to fall. */always?:boolean;/** A broad raised edge of steel left to rust. */rust?:number[];/** Metres across, where the map says less. */wide?:number;steel?:number;top?:number;lean?:number;/** Round concrete posts under a crosshead, this far apart. */piers?:number;pier?:number;/** Its end runs on into something built by hand. */on?:boolean;/** Boards fill the outside of a sharp turn. */corners?:boolean;/** Mapped ways whose steps are built by hand: the rail opens for them even over water. */gates?:string[]}
 const RED=[0xc58378,0xbf7c71,0xcb8a7e,0xb9776c,0xc7867a],RUST=[0x75503d,0x6b4736,0x7d5640,0x633f30,0x775038,0x855a3c],DARK=[0x4d494a,0x464344,0x544f50,0x403d3e,0x4a4748],SAND=[0xaa9a80,0xa29278,0xb2a289,0x9b8b72,0xa7977d];
 const RIFLE:Look={rail:'mesh',steel:0x8e938f,top:0xa27f58},JAWA:Look={tones:SAND,rail:'mesh',steel:0xb4b9bd,piers:4.4,pier:0x4a4742},LAKE:Look={tones:DARK,rail:'mesh',steel:0x9aa0a1,lean:.28,wide:2.6,piers:5.5,pier:0xa9a59a},RIS:Look={rail:'slats'};
 const LOOK:Record<string,Look>={w722269765:{tones:RED,rail:'none',rust:RUST,wide:2.9},w266999623:{tones:[0x7d6a5f,0x755f56,0x867268,0x6d5a51,0x7a675d],rail:'tubes',steel:0xb4b8b6,lean:.2,always:true},w1052026594:LAKE,w1052026595:LAKE,w54725341:JAWA,w54725349:JAWA,w54725342:JAWA,w1113290847:RIFLE,w1113121896:RIFLE,w157967311:{rail:'bars',steel:0x47312d,top:0x9a8060},
+  w121881927:CANOPY,
+  ...BOTANIC,
   w117041968:{rail:'none'},w214331440:{on:true},
+  w428880136:IMBIAH,w461380736:IMBIAH,
+  /* Labrador: the Keppel Coastal Trail's boardwalk, and the shore walk to the jetty, which is built by hand (labradorPaths.ts). */w1481665362:{always:true},labradorturn:{rail:'none'},w499503921:{on:true,always:true},
+  /* Hindhede Quarry's lookout: dark timber uprights below a broad top rail. */w692745817:{rail:'bars',steel:0x4a3529,top:0x6b5343,always:true},
   w149944557:RIS,w149944536:RIS,w149944542:RIS,w149944543:RIS,w149944630:RIS,w149944716:RIS,w375638845:{rail:'none'},w184304759:{rail:'bars',steel:0x9ea2a1,top:0x8d7a62,lean:.18},
   /* The Fullerton Pavilion's steps (areas/marinabay/west/quay.ts). */w184297026:{gates:['w251796136']},w414750004:{on:true},w547120308:{on:true},w1138039126:{on:true}};
 const lookOf=(r:Road):Look=>LOOK[r.id.split('-')[0]]??{};
 export const isWalk=(r:Road)=>!!r.walk&&!!r.bridge&&r.y?.length===r.pts.length&&r.pts.length>1&&FOOT.test(r.cls);
 export const isPath=(r:Road)=>FOOT.test(r.cls)&&!r.tunnel&&r.pts.length>1;
-/** `decks` come from `laid`, over the same `foot`. */
-export function walks(d:RegionData,pen:Pen,foot:(x:number,z:number)=>number,w:World,decks:Decks){
+/** `decks` come from `laid`, over the same `foot`. `made` are mapped decks someone built by hand: nothing is drawn for them, and rails still open where a walk meets one. */
+export function walks(d:RegionData,pen:Pen,foot:(x:number,z:number)=>number,w:World,decks:Decks,made:Road[]=[]){
   const L=[...decks.keys()];if(!L.length)return;const roads=d.roads.filter(isPath);
-  const paths=roads.map(r=>{const q=decks.get(r),line=q?.line??r.pts;return{r,line,ys:q?.ys??(r.bridge?r.y:undefined),W:(q?.W??(r.width||2)/2)-.1,k:box(line)}});
+  const paths=[...roads,...made].map(r=>{const q=decks.get(r),line=q?.line??r.pts;return{r,line,ys:q?.ys??(r.bridge?r.y:undefined),W:(q?.W??(r.width||2)/2)-.1,k:box(line)}});
   /** Another path really leads off here: a deck at this height, or a path on land that is a step down at most a metre out (`nx`, `nz`). A path drawn over water, or one that passes above or below, does not. */
   const joins=(self:Road,x:number,z:number,y:number,nx:number,nz:number)=>paths.some(({r,line,ys,W,k})=>r!==self&&!(self.id==='w1113121892'&&r.id==='w1113121897')&&x>k.x0-W&&x<k.x1+W&&z>k.z0-W&&z<k.z1+W&&covers(line,W,x,z)&&(ys?Math.abs(near(line,ys,x,z)-y)<LEVEL:!!lookOf(self).gates?.includes(r.id)||Math.abs(foot(x+nx,z+nz)-y)<STEP));
   /** A deck, or a path on land, goes on from this end. `ux`, `uz` point away from the walk. */
   const goesOn=(self:Road,[x,z]:Pt,y:number,ux:number,uz:number)=>paths.some(({r,line,ys,W})=>r!==self&&line.some((p,i)=>i>0&&segDist(x,z,line[i-1],p)<W+.4)&&(ys?Math.abs(near(line,ys,x,z)-y)<LEVEL:Math.max(foot(x,z),foot(x+ux*1.5,z+uz*1.5))>WET));
   for(const r of L){const K=lookOf(r),{line,ys,W,A,B}=decks.get(r)!,grate=r.walk===WALK.grating,afloat=r.walk===WALK.floating,cast=r.walk===WALK.planks,tones=K.tones??(cast?CAST:BOARD),lean=K.lean??0;
+    if(r.id===LABRADOR_STEPS){const n=line.length-1;flight(pen,w,foot,line[n],line[0],foot(...line[n]),ys[0],W*2,false,LABRADOR);continue}
     /* For feet a walk slopes on to the ground where it ends right at the water, which they cannot stand within 35 cm of, and where it was lifted higher than a step. */
     const shore=(i:number,j:number):Pt[]=>{if(landingAt(r,roads,!!i)||(i?r.id==='w214331440':r.id==='w1113290848'))return [];const p=line[i],l=dist(line[j],p)||1,at=(m:number):Pt=>[p[0]+(p[0]-line[j][0])/l*m,p[1]+(p[1]-line[j][1])/l*m];return(foot(...at(-PAST/2))<WET||ys[i]-r.y![i&&r.y!.length-1]>.3)&&foot(...at(PAST))>WET?[at(PAST)]:[]},n=line.length-1,a=shore(0,1),b=shore(n,n-1);
     const steps=r.id==='w1144796282'&&dist(line[n],[319.5,150.99])<.01;
@@ -75,7 +87,7 @@ export function walks(d:RegionData,pen:Pen,foot:(x:number,z:number)=>number,w:Wo
       const bottom:Pt=[316,150.9];
       flight(pen,w,foot,bottom,line[n],foot(...bottom)+.14,ys[n],W*2,false)
     }else if(r.id==='w214331440')w.addStrip([...a,...line],W*2,[...a.map(p=>foot(...p)),...ys],.2);
-    else w.addStrip([...a,...line,...b],W*2,[...a.map(p=>foot(...p)),...ys,...b.map(p=>foot(...p))]);
+    else w.addStrip([...a,...line,...b],W*2,[...a.map(p=>foot(...p)),...ys,...b.map(p=>foot(...p))],undefined,K.corners?'corners':undefined);
     for(let i=1;i<line.length;i++){const l=dist(line[i-1],line[i]);if(l<1e-7)continue;const P=(E:Pt[],t:number,h=0):V=>[lerp(E[i-1][0],E[i][0],t),lerp(ys[i-1],ys[i],t)+h,lerp(E[i-1][1],E[i][1],t)];
       const m=Math.max(1,Math.ceil(l/8));
       for(let c=0;c<m;c++){const t0=c/m,t1=(c+1)/m,q=P(line,(t0+t1)/2);if(!inside(q[0],q[2]))continue;const s=l/m;
@@ -185,9 +197,19 @@ function landingAt(r:Road,roads:Road[],last=false){
 }
 // Paths that turn across the end posts of low bridges.
 const landingPaths:Record<string,string[]>={
+  // The grating from the Rifle Range visitor pavilion joins both arms at grade.
+  // Two paths also join this bridge between its ends, on the way from Hindhede Link.
+  w1113121890:['w1113290848','w1113122371','w1113121893'],
+  // The short boardwalk starts on Senapang Trail, which goes on past it.
+  w1113290849:['w1113290848','w38773504'],
   w883092126:['w882649590','w883091217'],
   w883092129:['w883091215','w882649590'],
   w1392109611:['w1454188442'],
+  // The Punggol Waterway path runs past the end of this footbridge, and a footpath leaves from the same corner.
+  w534644338:['w163788986','w1098244805'],
+  // Paths that leave the end of a bridge at a sharp angle, across the last metres of its rail: Punggol Park Connector at its first bridge and
+  // at Sengkang Riverside, Seletar West Park Connector, and the bridge of East Coast Park at both ends.
+  w164025104:['w597147706'],w599247598:['w847928499'],w1098213739:['w882204623'],w1477357741:['w881970261','w881970260'],
   w865274881:['w435011683','w1464567163']
 };
 // Only the mouth of the spur cuts the footbridge rail. Walk-to-walk
@@ -195,11 +217,23 @@ const landingPaths:Record<string,string[]>={
 export function walkOpenings(decks:Decks,roads:Road[]){
   const openings=new Map<Road,Pt[][]>();
   for(const r of roads){
+    // At Lower Seletar the jetty starts on the centreline of the shared
+    // promenade. Stop both handrails at the edge of its paving.
+    if(r.id==='w228920970'){
+      const path=roads.find(p=>p.id==='w278106243');
+      if(path&&path.pts.some(p=>dist(p,r.pts[0])<.15)){
+        const half=path.width/2;
+        openings.set(r,[[...offsetLine(path.pts,half),...offsetLine(path.pts,-half).reverse()]])
+      }
+    }
     // Open just the inside rail at the Ulu Pandan cycleway hairpin.
     if(r.id==='w161021657'&&r.pts[0][1]===16.8)
       openings.set(r,[[[294.4,17.8],[295.5,15.7],[297.4,16.7],[296.3,18.8]]]);
     if(r.id==='w734036084')openings.set(r,[[[167,153],[169,153],[169,155],[167,155]]]);
     if(r.id==='w1329870601')openings.set(r,[[[87.9,237.4],[94,234.3],[94,236.4],[98,238.8],[88,241.3]]]);
+    // Liane Road's boardwalk is mapped to the middle of Maranta Avenue. Its rails stop at the kerb.
+    if(r.id==='w47248784')openings.set(r,roads.filter(p=>p.id==='w47248794'||p.id==='w47248802'||p.id==='w646477951')
+      .map(p=>[...offsetLine(p.pts,p.width/2+.1),...offsetLine(p.pts,-p.width/2-.1).reverse()]));
     // Leave the path junctions open at the ends of the Bukit Batok bridges.
     // Along Avenue 5 the road parapet also protects the sidewalk.
     const paths=r.id==='w741470796'?['w543743982','w812929139','w812929138','w902917093']:
@@ -239,7 +273,7 @@ export function walkOpenings(decks:Decks,roads:Road[]){
     const cuts=openings.get(r)??[];
     for(const path of roads){
       if(!paths.includes(path.id)||path.pts.length<2)continue;
-      for(const tip of [r.pts[0],r.pts[r.pts.length-1]]){
+      for(const tip of r.pts){
         const i=path.pts.findIndex(p=>dist(p,tip)<.01);
         if(i<0)continue;
         const line=path.pts.slice(Math.max(0,i-1),i+2),w=path.width/2;
@@ -248,6 +282,14 @@ export function walkOpenings(decks:Decks,roads:Road[]){
     }
     if(cuts.length)openings.set(r,cuts)
   }
+  // Jalan Kayu over the Tampines Expressway. The road is mapped so wide that
+  // its parapet runs down the footbridge, which has a rail on each side.
+  {
+    const walk=roads.find(r=>r.id==='w882203399'&&r.bridge),road=roads.find(r=>r.id==='w828010023'&&r.bridge);
+    if(walk&&road)openings.set(road,[...(openings.get(road)??[]),[...offsetLine(walk.pts,1.85),...offsetLine(walk.pts,-1.85).reverse()]])
+  }
+  tampinesOpenings(roads,openings);
+  hikeOpenings(roads,openings);
   // Open only the side where the cycleway turns or the stairs meet the path.
   for(const r of roads){
     if(r.id==='w1319212874')openings.set(r,[[[114.4,177.45],[115.35,176.46],[117.25,178.25],[116.3,179.24]]]);
@@ -265,7 +307,15 @@ export function walkOpenings(decks:Decks,roads:Road[]){
 function clear({line,ys,W}:ReturnType<typeof drawn>,foot:(x:number,z:number)=>number):Deck{
   const A=offsetLine(line,-W),B=offsetLine(line,W),n=Math.ceil(2*W/READ),mix=(a:Pt,b:Pt,t:number):Pt=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t)],high=(a:Pt,b:Pt)=>{let g=-1e9;for(let k=0;k<=n;k++)g=Math.max(g,foot(...mix(a,b,k/n)));return g};
   /** The ground just past an end. */const past=(i:number,j:number)=>{const k=READ/(dist(line[i],line[j])||1),ux=(line[i][0]-line[j][0])*k,uz=(line[i][1]-line[j][1])*k;return high([A[i][0]+ux,A[i][1]+uz],[B[i][0]+ux,B[i][1]+uz])};
-  const S=[{i:0,t:1,y:ys[0],g:high(A[0],B[0]),d:0}],ends=[0];for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],l=dist(a,b),/* A point on the tile's border too: the next tile takes over there, whatever else either of them adds. */cuts=[0,...[0,1].flatMap(e=>[0,512].filter(v=>a[e]<v!==b[e]<v).map(v=>(v-a[e])/(b[e]-a[e]))).sort((p,q)=>p-q),1];
+  const S=[{i:0,t:1,y:ys[0],g:high(A[0],B[0]),d:0}],ends=[0];for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],l=dist(a,b),/* A point on the tile's border too: the next tile takes over there, whatever else either of them adds. */cuts=[0,1];
+    // A vertex exactly on the boundary is already sampled. At a tile
+    // corner the two axes can also produce the same intersection.
+    for(const e of [0,1])for(const v of [0,512]){
+      if(a[e]===b[e])continue;
+      const t=(v-a[e])/(b[e]-a[e]);
+      if(t>0&&t<1&&!cuts.some(q=>Math.abs(q-t)*l<1e-6))cuts.push(t)
+    }
+    cuts.sort((p,q)=>p-q);
     for(let c=1;c<cuts.length;c++){const u=cuts[c-1],v=cuts[c],m=Math.max(1,Math.ceil(l*(v-u)/READ));for(let k=1;k<=m;k++){const t=lerp(u,v,k/m);S.push({i,t,d:l*(v-u)/m,y:lerp(ys[i-1],ys[i],t),g:high(mix(A[i-1],A[i],t),mix(B[i-1],B[i],t))})}ends.push(S.length-1)}}
   /* The bank has a kerb and a wall, so the last boards before it are as high as those on it. */
   const g=[past(0,1),...S.map(s=>s.g),past(line.length-1,line.length-2)],h=S.map((s,k)=>Math.max(s.y,(s.g<WET?Math.max(g[k],g[k+2]):s.g)+CLEAR));
@@ -279,18 +329,6 @@ export function over(decks:Decks,approaches:Pick<Deck,'line'|'ys'|'W'>[]=[]):(x:
 /** The deck as the map has it: its line, the heights along it and half its width. */
 export function drawn(r:Road,paths:Road[]){
   const self=r,p=r.pts,y=r.y!,last=p.length-1;
-  // The surveyed overhead span replaces only the far crossing. Follow
-  // the wood approach from Rambai to the forecourt. The next segment
-  // runs into the solid visitor centre. Ease down before that wall.
-  if(r.id==='w1113121892'&&dist(p[last],[56.3,186.3])<.01){
-    const host=paths.find(h=>h.id==='w1113121897'&&h.y&&h.pts.length>22&&dist(h.pts[0],p[last])<.01);
-    if(host&&dist(host.pts[22],[169,201.5])<.01){
-      const line=[...p,...host.pts.slice(1,23)],ys=[...y,...host.y!.slice(1,23)];
-      ys[last+22]=26.62;
-      for(let i=last+21;i>last+12;i--)ys[i]=Math.min(ys[i],ys[i+1]+.12*dist(line[i],line[i+1]));
-      return{...rounded({...r,pts:line,y:ys},q=>paths.some(h=>h!==r&&h!==host&&h.pts.some(o=>dist(o,q)<.4))),W:r.width/2}
-    }
-  }
   // Hold the grating just above the wood until it clears the junction.
   if(r.id==='w1113290848'&&dist(p[0],[114.1,189.6])<.01)
     r={...r,pts:[p[0],[114.72,187.91],...p.slice(1)],y:[33.02,33.02,32.42,31.62,30.7,...y.slice(4)]};
@@ -318,7 +356,27 @@ export function drawn(r:Road,paths:Road[]){
   return{...rounded(r,p=>paths.some(q=>q!==self&&q.pts.some(o=>dist(o,p)<.4))),W:clamp(lookOf(r).wide??(r.width||1.8),1.5,4)/2}}
 /** The map gives a curve as a few straight pieces. Rounds each gentle corner on both sides of its point, so that the deck and its rails run in one sweep. Sharp turns are built that way and stay, and so do
     points where another path joins. Looks no further than the next point, so neighbouring tiles agree. */
-function rounded(r:Road,joined:(p:Pt)=>boolean){const p=r.pts,y=r.y!,line:Pt[]=[p[0]],ys=[y[0]];for(let i=1;i<p.length-1;i++){const a=p[i-1],b=p[i],c=p[i+1],l=dist(a,b),m=dist(b,c),t=Math.acos(clamp(((b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1]))/(l*m||1),-1,1)),d=Math.min(5,l/2,m/2),n=Math.min(6,Math.ceil(t/.14));
-    if(t<.08||t>1.3||d<.3||joined(b)){line.push(b);ys.push(y[i]);continue}const e=d/l,f=d/m;for(let k=0;k<=n;k++){const q=k/n,u=(1-q)*(1-q),v=q*q,A=u*e,C=v*f;/* From d before the corner to d after it, pulled towards it. */line.push([b[0]+(a[0]-b[0])*A+(c[0]-b[0])*C,b[1]+(a[1]-b[1])*A+(c[1]-b[1])*C]);ys.push(y[i]+(y[i-1]-y[i])*A+(y[i+1]-y[i])*C)}}
-  line.push(p[p.length-1]);ys.push(y[y.length-1]);return{line,ys}}
+function rounded(r:Road,joined:(p:Pt)=>boolean){
+  const p=r.pts,y=r.y!,line:Pt[]=[p[0]],ys=[y[0]];
+  // Two bends can each take half of the same straight. Keep their common
+  // midpoint once, so offsetLine always has two nonzero tangents at a join.
+  const add=(q:Pt,h:number)=>{
+    if(dist(q,line[line.length-1])<1e-6&&Math.abs(h-ys[ys.length-1])<1e-6)return;
+    line.push(q);ys.push(h)
+  };
+  for(let i=1;i<p.length-1;i++){
+    const a=p[i-1],b=p[i],c=p[i+1],l=dist(a,b),m=dist(b,c);
+    const t=Math.acos(clamp(((b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1]))/(l*m||1),-1,1));
+    const d=Math.min(5,l/2,m/2);
+    if(t<.08||t>1.3||d<.3||joined(b)){add(b,y[i]);continue}
+    const e=d/l,f=d/m,n=Math.min(6,Math.ceil(t/.14));
+    for(let k=0;k<=n;k++){
+      const q=k/n,A=(1-q)*(1-q)*e,C=q*q*f;
+      const mix=(a:number,b:number,c:number)=>b+(a-b)*A+(c-b)*C;
+      add([mix(a[0],b[0],c[0]),mix(a[1],b[1],c[1])],mix(y[i-1],y[i],y[i+1]))
+    }
+  }
+  add(p[p.length-1],y[y.length-1]);
+  return{line,ys}
+}
 function near(line:Pt[],ys:number[],x:number,z:number){let D=1e9,y=ys[0];for(let i=1;i<line.length;i++){const a=line[i-1],b=line[i],q=segDist(x,z,a,b);if(q<D){D=q;const l=dist(a,b)||1;y=lerp(ys[i-1],ys[i],clamp(((x-a[0])*(b[0]-a[0])+(z-a[1])*(b[1]-a[1]))/l/l,0,1))}}return y}
